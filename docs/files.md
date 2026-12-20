@@ -1,0 +1,54 @@
+# Source files
+
+Generated from the source selection for 0.1.0. Build output, local data and QA images are excluded.
+
+- `.env.example`
+- `.gitattributes`
+- `.github/workflows/ci.yml`
+- `.gitignore`
+- `backend/db.js`
+- `backend/domain.js`
+- `backend/github.js`
+- `backend/ollama.js`
+- `backend/queue.js`
+- `backend/runner.js`
+- `backend/server.js`
+- `backend/service.js`
+- `backend/start.js`
+- `CONTRIBUTING.md`
+- `docs/decisions/architecture.md`
+- `docs/files.md`
+- `docs/research.md`
+- `docs/threat-model.md`
+- `docs/user-guide.md`
+- `docs/verification.md`
+- `extension/app.js`
+- `extension/background.js`
+- `extension/catalog.js`
+- `extension/index.html`
+- `extension/manifest.json`
+- `extension/mark.svg`
+- `extension/style.css`
+- `extension/ui.js`
+- `package-lock.json`
+- `package.json`
+- `Preview.cmd`
+- `PRIVACY.md`
+- `README.md`
+- `runner/judge.py`
+- `scripts/build.js`
+- `scripts/build.ps1`
+- `scripts/check.js`
+- `scripts/credential.ps1`
+- `scripts/dev.ps1`
+- `scripts/qa-runner.js`
+- `scripts/setup.ps1`
+- `scripts/test.ps1`
+- `SECURITY.md`
+- `Start.cmd`
+- `tests/api.test.js`
+- `tests/browser.cjs`
+- `tests/core.test.js`
+- `tests/oracles.test.js`
+- `tests/runner.test.js`
+- `tests/sync.test.js`

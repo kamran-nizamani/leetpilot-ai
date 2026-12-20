@@ -1,0 +1,30 @@
+{
+  "manifest_version": 3,
+  "version": "0.1.0",
+  "name": "LeetPilot AI",
+  "description": "Practice Python with original exercises, guided hints and a local code workspace.",
+  "minimum_chrome_version": "116",
+  "permissions": [
+    "sidePanel",
+    "storage"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1/*"
+  ],
+  "action": {
+    "default_title": "Open LeetPilot AI"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "side_panel": {
+    "default_path": "index.html"
+  },
+  "options_ui": {
+    "page": "index.html#settings",
+    "open_in_tab": true
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'none'; connect-src http://127.0.0.1:48627; base-uri 'none'"
+  }
+}
