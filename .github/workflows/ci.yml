@@ -19,6 +19,7 @@ jobs:
       - run: npm run check
       - run: npm test
       - run: npm run build
+      - run: npm run build:web
       - name: Isolated browser workflow
         run: |
           npm install --prefix "$RUNNER_TEMP/qa" --ignore-scripts --no-audit --no-fund playwright@1.62.1
@@ -29,3 +30,4 @@ jobs:
           trap 'kill "$pid"' EXIT
           curl --retry 5 --retry-connrefused --retry-delay 1 --fail http://127.0.0.1:48627/health
           npm run browser
+          npm run test:web

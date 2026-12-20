@@ -1,7 +1,7 @@
 import {readdirSync,readFileSync} from 'node:fs'
 import {execFileSync} from 'node:child_process'
 import assert from 'node:assert/strict'
-for(const folder of ['backend','scripts','extension','tests']){
+for(const folder of ['backend','scripts','extension','tests','shared','web']){
   for(const file of readdirSync(folder)){
     if(/\.c?js$/.test(file))execFileSync(process.execPath,['--check',folder+'/'+file])
   }

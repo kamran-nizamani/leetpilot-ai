@@ -6,6 +6,8 @@
     "test": "node --test tests/*.test.js",
     "start": "node backend/start.js",
     "build": "node scripts/build.js",
+    "build:web": "node scripts/web.js",
+    "test:web": "node tests/web.cjs",
     "check": "node scripts/check.js",
     "browser": "node tests/browser.cjs"
   },

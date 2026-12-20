@@ -4,6 +4,12 @@ Practice Python in a Chrome side panel or on a local desktop page. Explore ten o
 
 **0.1.0 · preview** · Tested on Windows with Node.js 24.14.0 and an unpacked extension in Chrome for Testing. Ollama, the isolated Linux runner and live GitHub practice sync need separate validation. The project is independent of LeetCode and LeetHub.
 
+## Web edition
+
+The Vercel build serves the practice workspace as static files. No desktop service or browser extension is needed. Exercises, hints, the editor, manual entry, history, diff review and file export work on the web. Drafts use IndexedDB in the current browser profile. Export before clearing site data. The web build has no model endpoint, credential store, Python executor or GitHub writes. Use the personal version below for these optional integrations.
+
+Run `npm run build:web` and serve only `dist/web` from a static server. Vercel uses the included vercel.json. Run `npm run test:web` with the browser test setup in docs/verification.md. The test uses an isolated loopback port and two browser profiles.
+
 ## Start
 
 Use Node.js 24.14+ within 24.x. The application has no npm runtime dependencies. Unzip the full package, or use this branch.

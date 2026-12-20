@@ -1,6 +1,8 @@
 import {catalog,plan} from './catalog.js'
 import {$,el,button,icon,paint,syncScroll,visualize,ask,modal,download,notify,diff} from './ui.js'
 
+const web=document.documentElement.hasAttribute('data-hosted')
+const hosted=web?await import('../web/hosted.js'):null
 const ext=location.protocol==='chrome-extension:'
 const base=ext?'http://127.0.0.1:48627':location.origin
 const session=ext?chrome.storage.session:null
@@ -17,6 +19,7 @@ function safe(fn){
   }
 }
 async function api(action,body={},signal=AbortSignal.timeout(15000)){
+  if(hosted)return hosted.browserAction(action,body)
   let r
   try{
     r=await fetch(base+'/v1/'+action,{method:'POST',signal,redirect:'error',
@@ -55,6 +58,7 @@ async function connect(code){
   await services()
 }
 async function services(){
+  if(web)return
   if(!token)return pairForm()
   status=await api('status')
   $('status').classList.add('online')
@@ -117,6 +121,7 @@ function load(problem,a=null){
   $('hints').replaceChildren()
   $('progress').textContent=p.hints?'0 / 3':'Local AI'
   $('hint').disabled=false
+  $('hint').parentElement.hidden=web&&!p.hints
   $('verify').disabled=!status.runner
   paint()
   updateCases()
@@ -174,14 +179,22 @@ function updateCases(){
     table.append(row)
   }
   const note=el('div',run?.reason||(run?run.verdict+' · '+run.passed+' of '+run.total+' local checks passed':
-    status.runner?'Expected outputs are independent of your code.':'Sandbox offline · Expected outputs only.'),'case-note')
+    status.runner?'Expected outputs are independent of your code.':web?'Expected outputs only · Python execution requires the desktop runner.':'Sandbox offline · Expected outputs only.'),'case-note')
   if(run?.verdict==='failed'&&record.depth<2)note.append(button('Repair with AI',()=>consent('repair'),'plain'))
   $('cases').replaceChildren(table,note)
 }
 function coach(){
   const info=current()?.guidance
   const box=el('div','','pad')
-  if(info){
+  if(web){
+    for(const hint of p.hints?.slice(0,level)||[])box.append(el('p',hint))
+    if(p.hints&&level<3)box.append(button('Reveal next hint',()=>{
+      $('hint').click()
+      coach()
+      $('coach').scrollIntoView({block:'nearest'})
+    }))
+    if(!p.hints)box.append(el('p','Use local Ollama for custom problem hints.'),button('Desktop setup',safe(()=>navigate('settings'))))
+  }else if(info){
     box.append(el('small',info.provider+' · '+info.model))
     for(const [key,label] of Object.entries({strategy:'Strategy',workedExample:'Worked example',correctness:'Correctness',time:'Time',space:'Space',edgeCases:'Edge cases',assumptions:'Assumptions'})){
       box.append(el('h3',label),el('p',info[key]))
@@ -221,6 +234,7 @@ async function save(){
 function showHint(hint){
   $('hints').append(el('p',hint))
   $('progress').textContent=(++level)+' / 3'
+  if(web)coach()
   $('hint').disabled=level>=3
   $('hints').lastElementChild.scrollIntoView({block:'nearest'})
 }
@@ -297,6 +311,10 @@ async function syncView(){
   $('syncNote').textContent=status.connected?'Only reviewed, user-confirmed work can be queued.':'Dry run only. Your code stays local until you connect and approve an upload.'
   $('preview').disabled=!a
   $('disconnect').hidden=!status.connected
+  if(web){
+    $('syncNote').textContent='Build a local file preview for a practice repository. No uploads are made from this page.'
+    return
+  }
   await jobs()
 }
 async function preview(){
@@ -305,6 +323,10 @@ async function preview(){
   const view=await api('preview',target)
   $('files').replaceChildren(el('h3',view.repo+' · '+view.branch))
   for(const [path,value] of Object.entries(view.files))$('files').append(el('strong',path),el('pre',value))
+  if(web){
+    $('files').append(button('Download file bundle',()=>download(a.problem.id+'-files.json',JSON.stringify(view,null,2)),'primary'))
+    return
+  }
   if(a.confirmed&&status.connected&&repoList.some(r=>r.repo===view.repo)){
     $('files').append(button('Queue these files',()=>ask('Upload to '+view.repo+'?', 'I have reviewed the code for sensitive information and permit sharing this practice record on '+view.branch+'.','Approve upload',safe(async()=>{
       await jobs(await api('enqueue',{...target,digest:view.digest,publish:true,consent:true}))
@@ -349,10 +371,19 @@ function bind(){
 async function start(){
   bind()
   load(catalog[0])
+  if(hosted){
+    hosted.configure({
+      review:()=>{tab('review');$('review').scrollIntoView({block:'nearest'})},
+      reset:()=>guard(()=>load(p,record)),
+      settings:safe(()=>navigate('settings'))
+    })
+    if(location.hash==='#settings')await navigate('settings')
+    return
+  }
   const cached=ext?await session.get(['token','demo']):JSON.parse(sessionStorage.getItem('lp')||'null')
   if(cached?.token||cached?.key){token=cached.token||cached.key;demo=cached.demo;await services()}
   else if(!ext&&(await (await fetch('/health')).json()).demo)await connect('')
   else pairForm()
   if(location.hash==='#settings'&&token)await navigate('settings')
 }
-start().catch(e=>{if(!$('modal').open)pairForm();notify(e.message)})
+start().catch(e=>{if(!web&&!$('modal').open)pairForm();notify(e.message)})

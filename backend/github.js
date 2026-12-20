@@ -1,3 +1,5 @@
+import {target,practiceFiles} from '../shared/rules.js'
+export {target} from '../shared/rules.js'
 import {hash,requireThat,Fault} from './domain.js'
 import {jsonBody} from './ollama.js'
 import {execFileSync} from 'node:child_process'
@@ -11,23 +13,10 @@ export function credential(action='read'){
       {timeout:5000,encoding:'utf8',windowsHide:true,stdio:['ignore','pipe','ignore']}).trim()
   }catch{throw new Fault('Check the local credential setup.',403)}
 }
-export function target(repo,branch){
-  requireThat(/^kamran-nizamani\/[\w.-]{1,90}$/.test(repo)&&!repo.includes('..')&&
-    !/^kamran-nizamani\/(leetpilot-ai|scar[-_]?os|\.)$/i.test(repo),'Select a separate personal solutions repository.')
-  requireThat(/^[A-Za-z0-9][A-Za-z0-9_.-]{0,90}$/.test(branch)&&!branch.includes('..')&&!branch.endsWith('.')&&!branch.endsWith('.lock'),'Use a simple branch name.')
-  return {repo,branch}
-}
 export function preview(a,repo,branch){
   target(repo,branch)
-  const category=a.confirmed?'User-confirmed':'Local practice'
+  const {category,dir,files}=practiceFiles(a)
   const key=hash(JSON.stringify([repo,branch,a.problem.id,a.code_hash,category]))
-  const dir=(a.confirmed?'problems':'local-practice')+'/'+a.problem.id+'/'+a.code_hash.slice(0,16)
-  const meta={id:a.problem.id,language:'Python',difficulty:a.problem.difficulty,topic:a.problem.tag,
-    hash:a.code_hash,source:a.source,model:a.guidance?.model||null,
-    verification:a.run?.verdict||'not_run',category,confirmedAt:a.confirmed,created:a.stamp}
-  const summary=['# '+a.problem.id,'',category+' · Python · '+a.source,'',
-    'Local tests — '+meta.verification,'','[Solution](./solution.py)',''].join('\n')
-  const files={[dir+'/solution.py']:a.code,[dir+'/metadata.json']:JSON.stringify(meta,null,2)+'\n',[dir+'/README.md']:summary}
   return {repo,branch,category,key,dir,files,digest:hash(JSON.stringify(files))}
 }
 export function github(token,request=fetch){

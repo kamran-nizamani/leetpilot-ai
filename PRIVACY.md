@@ -1,5 +1,9 @@
 # Data handling
 
+The hosted web edition serves static files from Vercel. The hosting provider receives normal requests for those assets. The application keeps practice data in the browser profile using IndexedDB. It does not send the entered code, custom problems, confirmation records or drafts to a service. History exports individual records. Browser site-data controls remove the database. Any downloaded files remain on your device.
+
+## Local service and extension
+
 No telemetry, site scraping, hidden submissions or hosted model providers. The extension has no website content scripts or tab reading permissions.
 
 Personal mode stores submitted drafts, problem input, generated notes, code revisions, test results, confirmations and approved sync jobs in .data/practice.sqlite. This local database is not encrypted. Protect the OS account and backups. Theme and explanation preference stay in browser storage. Pairing sessions expire when the backend stops. Preview stores temporary records in memory. Use original, non-sensitive practice data there.

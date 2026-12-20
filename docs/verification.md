@@ -2,6 +2,10 @@
 
 Windows · 21 December 2026 · Node 24.14.0 · Playwright 1.62.1 · Chrome for Testing 150.0.7871.24 · SQLite via node:sqlite. The initial repository contained only a README. A fresh project had no baseline suite. The new core test first failed on a missing catalog module.
 
+## Web deployment checks
+
+The static build adds a separate Playwright workflow using the same response restrictions as the deployed site. It verifies five widths, two isolated browser profiles, draft retention across reloads, progressive hints, custom inputs, file preview, review and removal. It fails on an unexpected network request. The web path uses no SQLite service and cannot initiate a model, runner or remote upload.
+
 ## Reproduce
 
 ```sh

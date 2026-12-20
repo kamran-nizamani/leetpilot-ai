@@ -1,11 +1,17 @@
 # Source files
 
-Generated from the source selection for 0.1.0. Build output, local data and QA images are excluded.
+The source selection excludes generated output, local data and QA images.
 
 - `.env.example`
 - `.gitattributes`
 - `.github/workflows/ci.yml`
 - `.gitignore`
+- `CONTRIBUTING.md`
+- `PRIVACY.md`
+- `Preview.cmd`
+- `README.md`
+- `SECURITY.md`
+- `Start.cmd`
 - `backend/db.js`
 - `backend/domain.js`
 - `backend/github.js`
@@ -15,7 +21,6 @@ Generated from the source selection for 0.1.0. Build output, local data and QA i
 - `backend/server.js`
 - `backend/service.js`
 - `backend/start.js`
-- `CONTRIBUTING.md`
 - `docs/decisions/architecture.md`
 - `docs/files.md`
 - `docs/research.md`
@@ -32,9 +37,6 @@ Generated from the source selection for 0.1.0. Build output, local data and QA i
 - `extension/ui.js`
 - `package-lock.json`
 - `package.json`
-- `Preview.cmd`
-- `PRIVACY.md`
-- `README.md`
 - `runner/judge.py`
 - `scripts/build.js`
 - `scripts/build.ps1`
@@ -44,11 +46,15 @@ Generated from the source selection for 0.1.0. Build output, local data and QA i
 - `scripts/qa-runner.js`
 - `scripts/setup.ps1`
 - `scripts/test.ps1`
-- `SECURITY.md`
-- `Start.cmd`
+- `scripts/web.js`
+- `shared/rules.js`
 - `tests/api.test.js`
 - `tests/browser.cjs`
 - `tests/core.test.js`
 - `tests/oracles.test.js`
 - `tests/runner.test.js`
 - `tests/sync.test.js`
+- `tests/web.cjs`
+- `vercel.json`
+- `web/hosted.js`
+- `web/store.js`
