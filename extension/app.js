@@ -309,7 +309,11 @@ async function syncView(){
   $('files').replaceChildren()
   $('syncTitle').textContent=a?a.problem.title+' · '+(a.confirmed?'User-confirmed':'Local practice'):'Save a draft to preview files'
   $('syncNote').textContent=status.connected?'Only reviewed, user-confirmed work can be queued.':'Dry run only. Your code stays local until you connect and approve an upload.'
-  $('preview').disabled=!a
+  $('preview').disabled=!web&&!a
+  if(web){
+    $('preview').textContent=!a&&dirty()?'Save and preview files':'Preview files'
+    if(!a&&dirty())$('syncTitle').textContent=p.title+' · Unsaved edits'
+  }
   $('disconnect').hidden=!status.connected
   if(web){
     $('credential').hidden=status.connected
@@ -329,22 +333,42 @@ async function syncView(){
         await navigate('sync')
       }))
     }
-    $('syncNote').textContent=(status.connected?'Connected to GitHub. ':'Connect GitHub for uploads. ')+
-      (!a?'Select a saved version or save your code in Practice.':a.confirmed?'Preview the destination and files before approval.':'Local practice. Preview and download available. Confirm only genuine platform acceptance.')
+    $('syncNote').textContent=(status.connected?'Connected to GitHub. ':'Preview files locally without connecting GitHub. ')+
+      (!a?(dirty()?'Save and preview the current edits or select a saved version.':'Select a saved version or write code in Practice.'):a.confirmed?'Preview the destination and files before approval.':'Local practice. Preview and download available. Confirm only genuine platform acceptance.')
     if(a&&!a.confirmed)$('syncNote').append(button('Review acceptance',safe(async()=>{await navigate('practice');review();tab('review');$('review').scrollIntoView({block:'nearest'})})))
   }
   await jobs()
 }
 async function preview(){
-  const a=current()
+  let a=current()
+  const files=$('files')
+  if(web&&!a){
+    if(active)return notify('Wait for the current operation to finish.')
+    if(!dirty()){
+      files.replaceChildren(el('p','Select a saved version above or write a solution in Practice first.'),
+        button('Open Practice',safe(()=>navigate('practice'))))
+      $('savedVersion').focus()
+      return
+    }
+    try{a=await save()}catch(e){files.replaceChildren(el('p',e.message,'error'));return}
+    if(!a)return
+    await syncView()
+  }
+  if(!a)return
   const target={repo:$('repo').value.trim(),branch:$('branch').value.trim(),id:a.id}
-  const view=await api('preview',target)
-  $('files').replaceChildren(el('h3',view.repo+' · '+view.branch))
+  let view
+  try{view=await api('preview',target)}
+  catch(e){files.replaceChildren(el('p',e.message,'error'));return}
+  if(web&&(current()?.id!==a.id||target.repo!==$('repo').value.trim()||target.branch!==$('branch').value.trim()))return
+  files.replaceChildren(el('h3',view.localOnly?'Local file preview':view.repo+' · '+view.branch))
+  if(view.warning)files.append(el('p','For GitHub upload: '+view.warning,'error'))
   for(const [path,value] of Object.entries(view.files))$('files').append(el('strong',path),el('pre',value))
   if(web){
-    $('files').append(button('Download file bundle',()=>download(a.problem.id+'-files.json',JSON.stringify(view,null,2)),'primary'))
+    const {digest,...bundle}=view
+    files.append(button('Download file bundle',()=>download(a.problem.id+'-files.json',JSON.stringify(bundle,null,2)),'primary'))
+    files.scrollIntoView({block:'start'})
   }
-  if(a.confirmed&&status.connected&&repoList.some(r=>r.repo===view.repo)){
+  if(!view.localOnly&&a.confirmed&&status.connected&&repoList.some(r=>r.repo===view.repo)){
     $('files').append(button('Queue these files',()=>ask('Upload to '+view.repo+'?', 'I have reviewed the code for sensitive information and permit sharing this practice record on '+view.branch+'.','Approve upload',safe(async()=>{
       await jobs(await api('enqueue',{...target,digest:view.digest,publish:true,consent:true}))
     })),'primary'))

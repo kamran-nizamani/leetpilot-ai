@@ -1,6 +1,6 @@
 import {$,el,button} from '../extension/ui.js'
 import {github} from '../shared/github.js'
-import {permitted,requireThat} from '../shared/rules.js'
+import {permitted,requireThat,practiceFiles,target} from '../shared/rules.js'
 import {browserAction as local} from './store.js'
 
 let client
@@ -40,7 +40,13 @@ export async function browserAction(action,b,signal){
     case 'disconnect':client=null;$('credential').value='';return
     case 'jobs':return jobs
     case 'preview':{
-      const view=await local(action,b)
+      const a=await local('open',b)
+      const files=practiceFiles(a)
+      if(!b.repo)return {...files,localOnly:true}
+      let destination
+      try{destination=target(b.repo,b.branch)}
+      catch(e){return {...files,localOnly:true,warning:e.message}}
+      const view={...destination,...files}
       return {...view,digest:JSON.stringify(view.files)}
     }
     case 'enqueue':{
