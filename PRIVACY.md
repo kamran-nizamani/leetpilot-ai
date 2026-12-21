@@ -1,6 +1,6 @@
 # Data handling
 
-The hosted web edition serves static files from Vercel. The hosting provider receives normal requests for those assets. The application keeps practice data in the browser profile using IndexedDB. It does not send the entered code, custom problems, confirmation records or drafts to a service. History exports individual records. Browser site-data controls remove the database. Any downloaded files remain on your device.
+The hosted web edition serves static files from Vercel. The hosting provider receives normal requests for those assets. The application keeps practice data in the browser profile using IndexedDB. On-device AI may download model assets from Hugging Face and GitHub after consent. Inference stays on device. Optional Sync sends the session token directly to GitHub and uploads only approved practice files. The app keeps the token in memory until disconnect or reload. History exports individual records. Browser site-data controls remove the database. Any downloaded files remain on your device.
 
 ## Local service and extension
 

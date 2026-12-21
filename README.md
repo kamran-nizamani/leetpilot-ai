@@ -6,9 +6,11 @@ Practice Python in a Chrome side panel or on a local desktop page. Explore ten o
 
 ## Web edition
 
-The Vercel build serves the practice workspace as static files. No desktop service or browser extension is needed. Exercises, hints, the editor, manual entry, history, diff review and file export work on the web. Drafts use IndexedDB in the current browser profile. Export before clearing site data. The web build has no model endpoint, credential store, Python executor or GitHub writes. Use the personal version below for these optional integrations.
+The Vercel build serves the practice workspace as static files. No desktop service or browser extension is needed. Exercises, hints, the editor, manual entry, history, diff review and file export work on the web. Drafts use IndexedDB in the current browser profile. Export before clearing site data. Run tests uses a limited Python interpreter in a [Monty](https://pydantic.dev/docs/monty/) WebAssembly worker. Local results never indicate platform acceptance. Generate and Explain use an installed Chrome language model or [WebLLM](https://webllm.mlc.ai/) on compatible WebGPU devices after consent. Qwen Coder requires approximately 1 GB of downloads and sufficient GPU memory.
 
-Run `npm run build:web` and serve only `dist/web` from a static server. Vercel uses the included vercel.json. Run `npm run test:web` with the browser test setup in docs/verification.md. The test uses an isolated loopback port and two browser profiles.
+To sync, save and review a genuinely accepted solution. Confirm the exact version, open Sync and connect a fine-grained token restricted to a separate, initialized private practice repository with Contents read/write. Review the files and branch before approving. The browser uploads approved files automatically and supports manual retry during this page session.
+
+Run `npm ci --prefix web/runtime --ignore-scripts` followed by `npm run build:web` and serve only `dist/web` from a static server. Vercel uses the included vercel.json. Run `npm run test:web` with the browser test setup in docs/verification.md. The test uses an isolated loopback port and two browser profiles.
 
 ## Start
 

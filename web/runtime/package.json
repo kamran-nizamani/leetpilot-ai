@@ -1,0 +1,1 @@
+{"private":true,"type":"module","dependencies":{"@pydantic/monty":"1.7.0","@mlc-ai/web-llm":"0.2.89","vite":"8.4.4"}}

@@ -8,10 +8,10 @@ const security=Object.fromEntries(headers[0].headers.map(h=>[h.key,h.value]))
 const types={html:'text/html',css:'text/css',js:'text/javascript',svg:'image/svg+xml'}
 const server=createServer((req,res)=>{
   const url=req.url==='/'?'/index.html':req.url
-  if(!/^\/[a-z/]+\.(html|css|js|svg)$/.test(url)||!existsSync('dist/web'+url)){
+  if(url.includes('..')||!/^\/[a-zA-Z0-9_./-]+\.(html|css|js|svg|wasm)$/.test(url)||!existsSync('dist/web'+url)){
     res.writeHead(404);res.end();return
   }
-  res.writeHead(200,{'Content-Type':types[url.split('.').at(-1)]+'; charset=utf-8',...security})
+  res.writeHead(200,{'Content-Type':url.endsWith('.wasm')?'application/wasm':types[url.split('.').at(-1)]+'; charset=utf-8',...security,...(url.startsWith('/runtime/assets/')&&url.endsWith('.js')?Object.fromEntries(headers[1].headers.map(h=>[h.key,h.value])):{})})
   res.end(readFileSync('dist/web'+url))
 })
 async function main(){
@@ -25,6 +25,7 @@ async function main(){
     const failures=[]
     page.on('pageerror',e=>failures.push(e.message))
     page.on('request',r=>{
+      if(r.method()==='GET'&&r.url().startsWith(origin+'runtime/assets/')&&r.url().endsWith('.wasm'))return
       if(!r.url().startsWith('blob:')&&(!r.url().startsWith(origin)||r.method()!=='GET'||['fetch','xhr'].includes(r.resourceType())))failures.push(r.url())
     })
     page.setDefaultTimeout(8000)
@@ -79,6 +80,18 @@ async function main(){
       await page.setViewportSize({width,height:840})
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth),0)
     }
+    await page.reload()
+    await ready(page)
+    page.setDefaultTimeout(30000)
+    await page.locator('#code').fill(code)
+    await click('#verify')
+    const result=page.locator('#cases .case-note')
+    await result.filter({hasText:/failed|error/i}).waitFor()
+    assert.match(await result.textContent(),/failed/)
+    await page.locator('#code').fill('def peak_window(nums, k):\n    best=sum(nums[:k])\n    for i in range(len(nums)-k+1):\n        best=max(best,sum(nums[i:i+k]))\n    return best')
+    await click('#verify')
+    await result.filter({hasText:/passed/}).waitFor()
+    assert.match(await result.textContent(),/^passed/)
     assert.deepEqual(failures,[])
     console.log('Web build passed · restricted network, hints, save, reload, review, file preview, custom entry, isolated profiles, deletion and five widths')
   }finally{

@@ -19,7 +19,7 @@ function safe(fn){
   }
 }
 async function api(action,body={},signal=AbortSignal.timeout(15000)){
-  if(hosted)return hosted.browserAction(action,body)
+  if(hosted)return hosted.browserAction(action,body,signal)
   let r
   try{
     r=await fetch(base+'/v1/'+action,{method:'POST',signal,redirect:'error',
@@ -58,7 +58,7 @@ async function connect(code){
   await services()
 }
 async function services(){
-  if(web)return
+  if(web){status=hosted.capabilities();return}
   if(!token)return pairForm()
   status=await api('status')
   $('status').classList.add('online')
@@ -121,7 +121,7 @@ function load(problem,a=null){
   $('hints').replaceChildren()
   $('progress').textContent=p.hints?'0 / 3':'Local AI'
   $('hint').disabled=false
-  $('hint').parentElement.hidden=web&&!p.hints
+  $('hint').parentElement.hidden=false
   $('verify').disabled=!status.runner
   paint()
   updateCases()
@@ -186,18 +186,18 @@ function updateCases(){
 function coach(){
   const info=current()?.guidance
   const box=el('div','','pad')
-  if(web){
+  if(web&&!info){
     for(const hint of p.hints?.slice(0,level)||[])box.append(el('p',hint))
     if(p.hints&&level<3)box.append(button('Reveal next hint',()=>{
       $('hint').click()
       coach()
       $('coach').scrollIntoView({block:'nearest'})
     }))
-    if(!p.hints)box.append(el('p','Use local Ollama for custom problem hints.'),button('Desktop setup',safe(()=>navigate('settings'))))
+    if(!p.hints)box.append(el('p','Use the hint button for on-device help.'),button('AI settings',safe(()=>navigate('settings'))))
   }else if(info){
     box.append(el('small',info.provider+' · '+info.model))
     for(const [key,label] of Object.entries({strategy:'Strategy',workedExample:'Worked example',correctness:'Correctness',time:'Time',space:'Space',edgeCases:'Edge cases',assumptions:'Assumptions'})){
-      box.append(el('h3',label),el('p',info[key]))
+      if(info[key])box.append(el('h3',label),el('p',info[key]))
     }
   }else{
     box.append(el('p',status.online?'Explain reviews your code. Generate proposes a new solution.':'Local AI is offline. Use the exercise hints or check your model setup.'),
@@ -240,7 +240,7 @@ function showHint(hint){
 }
 function consent(mode){
   if(!status.online){notify('Ollama is offline. See model setup.');return safe(()=>navigate('settings'))()}
-  ask('Personal practice only','This sends the problem and code to your local Ollama model. Continue only for permitted practice outside contests, interviews and assessments.',
+  ask('Personal practice only',web?'Use on-device AI for permitted personal practice only. If Chrome AI is unavailable, Qwen downloads about 1 GB from Hugging Face and GitHub. Your code stays on this device. Continue?':'This sends the problem and code to your local Ollama model. Continue only for permitted practice outside contests, interviews and assessments.',
     'This is permitted practice',()=>perform(mode))
 }
 const perform=safe(async mode=>{
@@ -311,10 +311,7 @@ async function syncView(){
   $('syncNote').textContent=status.connected?'Only reviewed, user-confirmed work can be queued.':'Dry run only. Your code stays local until you connect and approve an upload.'
   $('preview').disabled=!a
   $('disconnect').hidden=!status.connected
-  if(web){
-    $('syncNote').textContent='Build a local file preview for a practice repository. No uploads are made from this page.'
-    return
-  }
+  if(web)$('credential').hidden=status.connected
   await jobs()
 }
 async function preview(){
@@ -325,7 +322,6 @@ async function preview(){
   for(const [path,value] of Object.entries(view.files))$('files').append(el('strong',path),el('pre',value))
   if(web){
     $('files').append(button('Download file bundle',()=>download(a.problem.id+'-files.json',JSON.stringify(view,null,2)),'primary'))
-    return
   }
   if(a.confirmed&&status.connected&&repoList.some(r=>r.repo===view.repo)){
     $('files').append(button('Queue these files',()=>ask('Upload to '+view.repo+'?', 'I have reviewed the code for sensitive information and permit sharing this practice record on '+view.branch+'.','Approve upload',safe(async()=>{
@@ -356,7 +352,7 @@ function bind(){
     explain:()=>consent('explain'),generate:()=>consent('generate'),verify:()=>perform('verify'),stop:()=>active?.abort(),
     more:()=>historyList(true),check:services,newcode:async()=>{$('pairOutput').textContent=(await api('newcode')).code},
     unpair:async()=>{await api('unpair');if(ext)await session.clear();else sessionStorage.removeItem('lp');location.reload()},
-    connect:()=>ask('Connect a private repository?','Resume pending approved jobs and list accessible private repositories using the stored credential.','Connect',safe(async()=>{
+    connect:()=>ask('Connect a private repository?',web?'Use the entered token to list your private practice repositories directly from GitHub.':'Resume pending approved jobs and list accessible private repositories using the stored credential.','Connect',safe(async()=>{
       repoList=await api('connect',{consent:true})
       $('repos').replaceChildren(...repoList.map(r=>new Option(r.repo,r.repo)))
       if(repoList.length){$('repo').value=repoList[0].repo;$('repo').onchange()}
@@ -370,6 +366,7 @@ function bind(){
 }
 async function start(){
   bind()
+  if(web)await services()
   load(catalog[0])
   if(hosted){
     hosted.configure({

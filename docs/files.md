@@ -47,6 +47,7 @@ The source selection excludes generated output, local data and QA images.
 - `scripts/setup.ps1`
 - `scripts/test.ps1`
 - `scripts/web.js`
+- `shared/github.js`
 - `shared/rules.js`
 - `tests/api.test.js`
 - `tests/browser.cjs`
@@ -56,5 +57,11 @@ The source selection excludes generated output, local data and QA images.
 - `tests/sync.test.js`
 - `tests/web.cjs`
 - `vercel.json`
+- `web/ai.js`
 - `web/hosted.js`
+- `web/runtime/build.js`
+- `web/runtime/package-lock.json`
+- `web/runtime/package.json`
+- `web/runtime/python.js`
+- `web/runtime/qwen.js`
 - `web/store.js`
