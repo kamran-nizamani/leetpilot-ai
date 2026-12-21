@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LeetPilot AI · Practice</title>
+<link rel="icon" href="mark.svg">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<header><div class="wrap bar">
+<div class="brand"><img width="33" height="33" src="mark.svg" alt="">LeetPilot <span>AI</span></div>
+<nav aria-label="Workspace">
+<button data-page="practice" class="active" data-i="code">Practice</button>
+<button data-page="history" data-i="history">History</button>
+<button data-page="sync" data-i="git">Sync</button>
+</nav>
+<div class="tools">
+<button id="status" data-page="settings"><i></i><span>Connecting</span></button>
+<button data-page="settings" class="icon" aria-label="Settings" data-i="settings"></button>
+</div>
+</div></header>
+<main class="wrap">
+<section id="practice">
+<div class="top row">
+<div class="row">
+<button class="plain" data-i="book" id="library">Problem set</button>
+<span id="count"></span>
+<div class="row switch">
+<button class="icon" data-i="left" aria-label="Previous problem" id="prev"></button>
+<button class="icon" data-i="right" aria-label="Next problem" id="next"></button>
+</div>
+</div>
+<button data-i="plus" id="custom">New problem</button>
+</div>
+<div class="columns">
+<article class="card question">
+<div id="labels" class="row"></div>
+<h1 id="title"></h1>
+<p id="statement"></p>
+<div id="visual"></div>
+<h3>Example</h3>
+<div class="example" id="example"></div>
+<h3>Constraints</h3><p id="constraints"></p>
+<div class="question-foot row"><button id="hint" data-i="bulb">Show hint</button><span id="progress"></span></div>
+<div id="hints" aria-live="polite"></div>
+</article>
+<div class="stack">
+<section class="card editor">
+<div class="editor-title row">
+<div class="row"><svg width="19" height="20" viewBox="0 0 20 20" aria-hidden="true"><path fill="#78baff" d="M5 2Q10 -1 15 2V8Q15 10 13 10H7Q4 10 4 14H2Q-1 10 2 5H10V4H5Z"/><path fill="#ffd26c" d="M15 18Q10 21 5 18V12Q5 11 7 11H13Q16 11 16 6H18Q21 10 18 15H10V16H15Z"/><circle cx="8" cy="2.5" r="1" fill="#161b23"/><circle cx="12" cy="17.5" r="1" fill="#161b23"/></svg>Python 3</div>
+<div class="row"><button id="copy" data-i="copy" class="icon" aria-label="Copy code"></button><button id="download" data-i="down" aria-label="Download Python" class="icon"></button><button id="save" data-i="save">Save draft</button></div>
+</div>
+<div class="codebox">
+<pre id="lines" aria-hidden="true"></pre><pre id="highlight" aria-hidden="true"></pre>
+<textarea id="code" wrap="off" maxlength="16000" aria-label="Python editor" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
+</div>
+<div class="editor-actions row">
+<div class="row"><button data-i="explain" id="explain">Explain</button><button data-i="spark" id="generate">Generate</button></div>
+<button data-i="play" class="primary" id="verify">Run tests</button>
+</div>
+</section>
+<section class="card output">
+<div class="tabs row"><button class="active" data-tab="cases" data-i="list">Test cases</button><button data-tab="coach" data-i="bulb">Coach</button><button data-tab="review" data-i="diff">Review</button></div>
+<div id="cases"></div>
+<div id="coach" hidden></div>
+<div id="review" hidden></div>
+</section>
+</div>
+</div>
+</section>
+<section id="history" class="page" hidden><h1>Practice history</h1>
+<div class="row" id="metrics"></div>
+<label>Search by title<input id="search" type="search" placeholder="Find a draft"></label>
+<div id="records"></div><button id="more" hidden>Load more</button></section>
+<section id="sync" class="page" hidden><h1>GitHub sync</h1>
+<div class="card block">
+<h2 id="syncTitle">Choose a saved draft</h2>
+<p id="syncNote"></p>
+<div id="connectRow" class="row flow"><button id="connect">Connect GitHub</button><button id="disconnect">Disconnect &amp; forget</button></div>
+<div class="grid"><label>Practice repository<input id="repo" list="repos" autocomplete="off" placeholder="kamran-nizamani/your-repo"></label>
+<datalist id="repos"></datalist>
+<label>Branch<input id="branch" value="main"></label></div>
+<button id="preview" data-i="git">Preview files</button>
+<div id="files"></div>
+</div>
+<h2>Queue</h2><div id="jobs"></div><button id="refresh">Refresh queue</button></section>
+<section id="settings" class="page" hidden>
+<h1>Settings</h1>
+<div class="card block">
+<h2>Workspace</h2>
+<div class="grid">
+<label>Appearance<select id="theme"><option value="light">Light</option><option value="dark">Dark</option></select></label>
+<label>AI explanations<select id="language"><option value="en">English</option><option value="both">English + Roman Urdu</option></select></label>
+</div>
+<p id="storage"></p><div class="row flow"><button id="newcode">Pair another window</button><button id="unpair">Unpair</button></div>
+<output id="pairOutput"></output>
+</div>
+<div class="card block"><h2>Local services</h2>
+<h3>Ollama</h3><p id="model"></p>
+<h3>Python sandbox</h3><p id="runtime"></p>
+<h3>GitHub</h3><p id="gitState"></p>
+<button id="check">Check connection</button></div>
+</section>
+<footer><span id="foot"></span><button id="setup" data-page="settings" class="plain">Service settings</button></footer>
+</main>
+<dialog id="modal"><div id="dialogBody"></div></dialog>
+<div id="toast" hidden role="status" aria-live="polite"><span></span><button id="stop" hidden>Stop</button></div>
+</body></html>
