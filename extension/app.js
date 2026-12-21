@@ -311,7 +311,28 @@ async function syncView(){
   $('syncNote').textContent=status.connected?'Only reviewed, user-confirmed work can be queued.':'Dry run only. Your code stays local until you connect and approve an upload.'
   $('preview').disabled=!a
   $('disconnect').hidden=!status.connected
-  if(web){$('credential').hidden=status.connected;$('connect').hidden=status.connected}
+  if(web){
+    $('credential').hidden=status.connected
+    $('connect').hidden=status.connected
+    const picker=$('savedVersion')
+    const {items}=await api('history')
+    picker.replaceChildren(new Option('Select a saved solution',''))
+    for(const item of items)picker.add(new Option(item.title+' · '+(item.confirmed?'User-confirmed':item.verdict||'Draft')+' · '+item.id.slice(-8),item.id))
+    if(a&&!items.some(x=>x.id===a.id))picker.add(new Option(a.problem.title,a.id))
+    picker.value=a?.id||''
+    picker.onchange=()=>{
+      const id=picker.value
+      picker.value=a?.id||''
+      if(id)guard(safe(async()=>{
+        const snapshot=await api('open',{id})
+        load(snapshot.problem,snapshot)
+        await navigate('sync')
+      }))
+    }
+    $('syncNote').textContent=(status.connected?'Connected to GitHub. ':'Connect GitHub for uploads. ')+
+      (!a?'Select a saved version or save your code in Practice.':a.confirmed?'Preview the destination and files before approval.':'Local practice. Preview and download available. Confirm only genuine platform acceptance.')
+    if(a&&!a.confirmed)$('syncNote').append(button('Review acceptance',safe(async()=>{await navigate('practice');review();tab('review');$('review').scrollIntoView({block:'nearest'})})))
+  }
   await jobs()
 }
 async function preview(){
@@ -353,9 +374,16 @@ function bind(){
     more:()=>historyList(true),check:services,newcode:async()=>{$('pairOutput').textContent=(await api('newcode')).code},
     unpair:async()=>{await api('unpair');if(ext)await session.clear();else sessionStorage.removeItem('lp');location.reload()},
     connect:()=>ask('Connect a private repository?',web?'Use the entered token to list your private practice repositories directly from GitHub.':'Resume pending approved jobs and list accessible private repositories using the stored credential.','Connect',safe(async()=>{
-      repoList=await api('connect',{consent:true})
+      if(web){$('connect').disabled=true;$('syncNote').textContent='Checking GitHub access…'}
+      try{repoList=await api('connect',{consent:true})}
+      catch(e){if(web)$('syncNote').textContent=e.message;throw e}
+      finally{if(web)$('connect').disabled=false}
       $('repos').replaceChildren(...repoList.map(r=>new Option(r.repo,r.repo)))
-      if(repoList.length){$('repo').value=repoList[0].repo;$('repo').onchange()}
+      if(repoList.length){
+        const match=repoList.find(r=>r.repo===$('repo').value)
+        $('repo').value=match?.repo||(web&&repoList.length>1?'':repoList[0].repo)
+        $('repo').onchange()
+      }
       await services();await syncView()
     })),
     disconnect:async()=>{await api('disconnect');repoList=[];$('repos').replaceChildren();await services();await syncView()},

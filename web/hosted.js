@@ -81,7 +81,18 @@ export function configure({review,reset}){
   field.type='password';field.id='credential';field.autocomplete='off'
   field.placeholder='Fine-grained GitHub token'
   field.setAttribute('aria-label',field.placeholder)
-  $('connectRow').before(el('p','Use a short-lived token limited to one initialized private repository with Contents read/write. Sent only to GitHub. Reload to clear the connection and upload list.'),field)
+  const label=el('label','Saved version')
+  const picker=el('select')
+  picker.id='savedVersion'
+  label.append(picker)
+  $('syncTitle').after(label)
+  const help=el('div','','row flow')
+  for(const [title,url] of [['Create private repository with README ↗','https://github.com/new?name=leetpilot-solutions&visibility=private&auto_init=true'],['Create fine-grained token ↗','https://github.com/settings/personal-access-tokens/new']]){
+    const link=el('a',title)
+    link.href=url;link.target='_blank';link.rel='noopener noreferrer'
+    help.append(link)
+  }
+  $('connectRow').before(help,el('p','Choose Private and enable Add README. For the token choose Only select repositories, select that repo, and set Contents to Read and write. Sent only to GitHub. Reload to clear the connection and upload list.'),field)
   $('verify').before(button('Review code',review))
   $('copy').before(button('Reset',reset))
 }
