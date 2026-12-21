@@ -1,0 +1,131 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {mkdtempSync,rmSync} from 'node:fs'
+import {join} from 'node:path'
+import {tmpdir} from 'node:os'
+import {storage} from '../backend/db.js'
+import {catalog} from '../extension/catalog.js'
+import {outbox} from '../backend/queue.js'
+import {preview,github,target} from '../backend/github.js'
+import {Fault} from '../backend/domain.js'
+
+const repo='kamran-nizamani/practice-test',branch='main'
+function draft(s){
+  const a=s.save(catalog[0],'def peak_window(nums, k):\n    pass')
+  return s.confirm(a.id)
+}
+function approved(s,q){
+  const a=draft(s)
+  const p=preview(a,repo,branch)
+  q.enqueue(a.id,repo,branch,p.digest)
+  return p
+}
+test('preview excludes raw problem input and blocks app/foreign destinations',()=>{
+  const s=storage(':memory:')
+  const a=s.save(catalog[0],'pass')
+  const p=preview(a,repo,branch)
+  assert.match(p.dir,/^local-practice\//)
+  assert.doesNotMatch(JSON.stringify(p.files),/consecutive numbers/)
+  assert.throws(()=>outbox(s).enqueue(a.id,repo,branch,p.digest))
+  assert.throws(()=>target('kamran-nizamani/leetpilot-ai',branch))
+  assert.throws(()=>target('other/solutions',branch))
+  assert.throws(()=>target(repo,'../branch'))
+  s.db.close()
+})
+test('disk migration, restart and duplicate approvals produce one job',async t=>{
+  const temp=mkdtempSync(join(tmpdir(),'lp-test-'))
+  t.after(()=>rmSync(temp,{recursive:true,force:true}))
+  const path=join(temp,'local.sqlite')
+  let s=storage(path),q=outbox(s)
+  const p=approved(s,q)
+  s.db.exec("UPDATE jobs SET state='Syncing'")
+  s.db.close()
+  s=storage(path)
+  q=outbox(s)
+  assert.equal(q.list()[0].state,'Queued')
+  const id=q.list()[0].attempt
+  q.enqueue(id,repo,branch,p.digest)
+  let writes=0
+  const fake={sync:async payload=>{writes++;assert.deepEqual(payload,p);return 'mock-commit'}}
+  await Promise.all([q.tick(fake),q.tick(fake)])
+  q.enqueue(id,repo,branch,p.digest)
+  await q.tick(fake)
+  assert.equal(writes,1)
+  assert.equal(q.list().length,1)
+  assert.equal(q.list()[0].state,'Synced')
+  s.remove(id)
+  assert.equal(q.list().length,0)
+  s.db.close()
+})
+for(const code of [401,403,404,409,422,429,503]){
+  test('queue handles GitHub '+code,async()=>{
+    const s=storage(':memory:'),q=outbox(s)
+    const p=approved(s,q)
+    const e=new Fault('GitHub error',code)
+    if(code===429)e.next=Date.now()+90000
+    await q.tick({sync:async()=>{throw e}})
+    const job=q.list()[0]
+    if([429,503].includes(code)){
+      assert.equal(job.state,'Queued')
+      if(e.next)assert.ok(job.due>=e.next)
+    }else{
+      assert.equal(job.state,'Needs review')
+      q.change(p.key,'retry')
+    }
+    q.change(p.key,'cancel')
+    assert.equal(q.list()[0].state,'Cancelled')
+    s.db.close()
+  })
+}
+test('bounded backoff on network failure never logs credentials',async()=>{
+  const s=storage(':memory:'),q=outbox(s)
+  approved(s,q)
+  for(let i=0;i<5;i++){
+    s.db.exec('UPDATE jobs SET due=0')
+    await q.tick({sync:async()=>{throw Error('secret')}})
+  }
+  assert.equal(q.list()[0].state,'Failed')
+  assert.doesNotMatch(JSON.stringify(q.list()),/secret/)
+  s.db.close()
+})
+test('REST adapter reconciles ambiguous successful writes and rejects human edits',async()=>{
+  const s=storage(':memory:'),p=approved(s,outbox(s))
+  let tree=[],writes=0,edited=false
+  const adapter=github('test-only',async(url,options)=>{
+    const {pathname:path}=new URL(url)
+    const body=options.body&&JSON.parse(options.body)
+    assert.equal(options.headers['X-GitHub-Api-Version'],'2026-03-10')
+    if(path==='/user')return Response.json({login:'kamran-nizamani'})
+    if(path==='/user/repos')return Response.json([{private:true,full_name:repo,name:'practice-test',permissions:{push:true}}])
+    if(path.endsWith('/git/ref/heads/main'))return Response.json({object:{sha:'base'}})
+    if(path.endsWith('/git/commits/base'))return Response.json({tree:{sha:'root'}})
+    if(path.endsWith('/git/trees/root'))return Response.json({tree})
+    if(path.endsWith('/git/trees')){
+      assert.equal(body.base_tree,'root')
+      tree=body.tree.map((v,i)=>({...v,sha:i+''}))
+      return Response.json({sha:'new-tree'})
+    }
+    if(path.endsWith('/git/commits'))return Response.json({sha:'new-commit'})
+    if(path.endsWith('/git/refs/heads/main')){
+      assert.equal(body.force,false)
+      writes++
+      throw Error('connection dropped after write')
+    }
+    if(path.includes('/blobs/')){
+      const row=tree[Number(path.split('/').at(-1))]
+      return Response.json({encoding:'base64',content:Buffer.from(edited?'new human text':row.content).toString('base64')})
+    }
+    throw Error('unexpected operation')
+  })
+  await assert.rejects(adapter.sync(p),/connection dropped/)
+  assert.match(await adapter.sync(p),/solution.py$/)
+  edited=true
+  await assert.rejects(adapter.sync(p),/Remote edits/)
+  assert.equal(writes,1)
+  s.db.close()
+})
+test('GitHub reset and retry-after are respected',async()=>{
+  const time=Date.now()
+  const client=github('test-only',async()=>new Response(null,{status:403,headers:{'retry-after':'120','x-ratelimit-remaining':'0','x-ratelimit-reset':String(Math.ceil(time/1000)+150)}}))
+  await assert.rejects(client.repositories(),e=>e.status===429 && e.next>=time+150000)
+})
