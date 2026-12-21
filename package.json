@@ -1,0 +1,20 @@
+{
+  "name": "leetpilot-ai",
+  "version": "0.1.0",
+  "description": "Local coding practice workspace for Kamran Khan",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "start": "node backend/start.js",
+    "build": "node scripts/build.js",
+    "build:web": "node scripts/web.js",
+    "test:web": "node tests/web.cjs",
+    "check": "node scripts/check.js",
+    "browser": "node tests/browser.cjs"
+  },
+  "author": "",
+  "type": "module",
+  "engines": {
+    "node": ">=24.14.0 <25"
+  },
+  "private": true
+}
