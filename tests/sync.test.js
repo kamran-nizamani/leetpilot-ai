@@ -129,3 +129,12 @@ test('GitHub reset and retry-after are respected',async()=>{
   const client=github('test-only',async()=>new Response(null,{status:403,headers:{'retry-after':'120','x-ratelimit-remaining':'0','x-ratelimit-reset':String(Math.ceil(time/1000)+150)}}))
   await assert.rejects(client.repositories(),e=>e.status===429 && e.next>=time+150000)
 })
+
+test('Private repository discovery continues past the first page',async()=>{
+  const client=github('fixture',async url=>{
+    if(url.endsWith('/user'))return Response.json({login:'kamran-nizamani'})
+    if(url.endsWith('page=1'))return Response.json(Array(30).fill({private:false}))
+    return Response.json([{name:'practice',private:true,full_name:'kamran-nizamani/practice',permissions:{push:true},default_branch:'main'}])
+  })
+  assert.deepEqual(await client.repositories(),[{repo:'kamran-nizamani/practice',branch:'main'}])
+})
