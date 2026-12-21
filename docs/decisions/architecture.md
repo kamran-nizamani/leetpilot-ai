@@ -1,0 +1,12 @@
+# Architecture decisions for 0.1
+
+1. **Interface** — share native ES modules between an MV3 side panel and a loopback browser view. A site alone loses the panel. React, Vite and the TypeScript toolchain were unavailable from the restricted registry. Native forms, DOM text nodes, CSS and module imports need no bundles or CDN. Node's own test runner replaces Vitest. Playwright is used externally for real browser tests.
+2. **Backend** — use a single installed Node 24 process and SQLite. One runtime permits an offline start here. FastAPI plus an extra Python environment would need additional packages. Keep HTTP v1 separate from practice rules and persistence to allow a later swap. A future multi-user service would require tenant isolation and a different authentication and scheduling model.
+3. **Inference** — local Ollama only, with schema constraints and a timeout. Authored guidance on the original exercises is available offline. A hosted model changes the privacy boundary and is excluded.
+4. **Execution** — untrusted Python can only enter a disposable runsc container. Generic Docker alone shares the host kernel. Keep execution off on unsupported hosts. JSON arguments and results only. A runner cannot set acceptance or enqueue work.
+5. **GitHub** — no account-wide OAuth or extension token. Limit a local development credential to a single owner-selected private destination. Prefer a GitHub App with selected installations before multi-user distribution. The application repository is never a destination for practice output.
+6. **Retention** — local, append-only attempt snapshots with explicit deletion. Never infer acceptance from test counts. One transaction binds sync intent to an immutable candidate. Preserve reviewed versions. The local service is a single-user process. Keep retry state in SQLite across process loss. No telemetry.
+
+## Change contract and tests
+
+Start from the README-only main branch. Work on feat/initial-mvp. Retain no private inputs in source or browser captures. Test first against independent examples, restricted contexts, origin and session failures, malformed model replies, persistence on reopen, deduplication and write conflicts. Browser checks cover narrow and wide views. Exercise recovery against an isolated mock before any external integration. Rollback by stopping the service and unloading the extension. Keep a backup before upgrading the local schema.
