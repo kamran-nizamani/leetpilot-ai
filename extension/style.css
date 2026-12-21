@@ -161,3 +161,11 @@ a{color:var(--green)}
 }
 @media(max-width:360px){.tabs button svg,#custom svg,#save svg,#status i{display:none}.brand{font-size:16px}.editor-title .row{gap:1px}.icon{min-width:29px}.editor button{font-size:12px}.top button{padding:0 4px}.tabs{padding:0 7px}.top .switch button{min-width:23px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+[data-hosted] .editor-actions,[data-hosted] .editor-title{flex-wrap:wrap}
+[data-hosted] #credential{width:100%;margin:10px 0}
+@media(max-width:480px){
+ [data-hosted] .editor-actions .row{width:100%}
+ [data-hosted] .editor-actions button{flex:1;min-height:44px}
+ [data-hosted] .editor-title>div:last-child{margin-left:auto}
+}

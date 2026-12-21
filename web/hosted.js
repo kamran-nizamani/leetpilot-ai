@@ -1,4 +1,4 @@
-import {$,el,button,modal} from '../extension/ui.js'
+import {$,el,button} from '../extension/ui.js'
 import {github} from '../shared/github.js'
 import {permitted,requireThat} from '../shared/rules.js'
 import {browserAction as local} from './store.js'

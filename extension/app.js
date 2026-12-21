@@ -311,7 +311,7 @@ async function syncView(){
   $('syncNote').textContent=status.connected?'Only reviewed, user-confirmed work can be queued.':'Dry run only. Your code stays local until you connect and approve an upload.'
   $('preview').disabled=!a
   $('disconnect').hidden=!status.connected
-  if(web)$('credential').hidden=status.connected
+  if(web){$('credential').hidden=status.connected;$('connect').hidden=status.connected}
   await jobs()
 }
 async function preview(){

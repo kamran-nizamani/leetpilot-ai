@@ -93,6 +93,53 @@ async function main(){
     await result.filter({hasText:/passed/}).waitFor()
     assert.match(await result.textContent(),/^passed/)
     assert.deepEqual(failures,[])
+    await page.reload()
+    await ready(page)
+    await nav('history')
+    await page.locator('#records .record').first().getByText('Open',{exact:true}).click()
+    await result.filter({hasText:/^passed/}).waitFor()
+    await page.evaluate(()=>{
+      Object.defineProperty(globalThis,'LanguageModel',{configurable:true,value:{
+        availability:async()=>'available',
+        create:async()=>({prompt:async()=>'Fixture explanation',destroy(){}})
+      }})
+    })
+    await click('#explain')
+    await click('dialog .primary')
+    await page.getByText('Fixture explanation').waitFor()
+    await click('[data-tab=review]')
+    await page.getByText('Confirm acceptance',{exact:true}).click()
+    await click('dialog .primary')
+    await page.getByText('User-confirmed',{exact:true}).first().waitFor()
+    await nav('sync')
+    const writes=[]
+    await page.route('https://api.github.com/**',async route=>{
+      const req=route.request()
+      const path=new URL(req.url()).pathname
+      if(req.method()!=='GET')writes.push(path)
+      const json=path==='/user'?{login:'kamran-nizamani'}:
+        path==='/user/repos'?[{private:true,permissions:{push:true},name:'practice-test',full_name:'kamran-nizamani/practice-test',default_branch:'main'}]:
+        path.includes('/ref/heads/')?{object:{sha:'head'}}:
+        path.endsWith('/commits/head')?{tree:{sha:'base'}}:
+        path.endsWith('/trees/base')?{tree:[]}:
+        path.endsWith('/trees')?{sha:'tree'}:
+        path.endsWith('/commits')?{sha:'commit'}:{object:{sha:'commit'}}
+      await route.fulfill({json,headers:{'Access-Control-Allow-Origin':'*'}})
+    })
+    await page.locator('#credential').fill('github_pat_'+'x'.repeat(40))
+    await click('#connect')
+    await click('dialog .primary')
+    await page.locator('#disconnect').waitFor()
+    await click('#preview')
+    await page.getByText('Queue these files').click()
+    assert.equal(writes.length,0)
+    await click('dialog .primary')
+    await page.getByText('Uploaded',{exact:true}).waitFor()
+    assert.equal(writes.length,3)
+    await click('#disconnect')
+    await page.locator('#credential').waitFor()
+    assert.equal(await page.locator('#credential').inputValue(),'')
+    assert.deepEqual(failures.filter(url=>!url.startsWith('https://api.github.com/')),[])
     console.log('Web build passed · restricted network, hints, save, reload, review, file preview, custom entry, isolated profiles, deletion and five widths')
   }finally{
     server.close()
