@@ -1,5 +1,7 @@
 # LeetPilot AI
 
+**[Open LeetPilot AI on Vercel](https://leetpilot-ai.vercel.app/)**
+
 Practice Python in a Chrome side panel or on a local desktop page. Explore ten original exercises, step through a sliding window, reveal progressive hints, write a draft and compare revisions. The practice workspace runs without an API subscription.
 
 **0.1.0 · preview** · Tested on Windows with Node.js 24.14.0 and an unpacked extension in Chrome for Testing. Ollama, the isolated Linux runner and live GitHub practice sync need separate validation. The project is independent of LeetCode and LeetHub.
