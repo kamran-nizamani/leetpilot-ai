@@ -115,6 +115,19 @@ async function main(){
         create:async()=>({prompt:async()=>'Fixture explanation',destroy(){}})
       }})
     })
+    const blocked=await page.evaluate(async()=>{
+      const {browserAction}=await import('/web/store.js')
+      const {catalog}=await import('/extension/catalog.js')
+      const before=(await browserAction('history',{})).stats.drafts
+      let status
+      try{
+        await browserAction('assist',{problem:{...catalog[0],context:'live assessment'},
+          code:'def peak_window(nums, k): return 0',mode:'explain',consent:true},new AbortController().signal)
+      }catch(e){status=e.status}
+      return {status,before,after:(await browserAction('history',{})).stats.drafts}
+    })
+    assert.equal(blocked.status,403)
+    assert.equal(blocked.after,blocked.before)
     await click('#explain')
     await click('dialog .primary')
     await page.getByText('Fixture explanation').waitFor()

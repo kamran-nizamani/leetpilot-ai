@@ -90,7 +90,7 @@ export async function browserAction(action,b,signal){
   }
   if(action==='assist'){
     const problem=await validate(b.problem)
-    permitted({...problem,context:codeText(b.code)},b.consent)
+    permitted({...problem,context:[b.problem?.context,codeText(b.code)].join(' ')},b.consent)
     const prior=await save({...b,problem})
     const repair=b.mode==='repair'
     if(repair)requireThat(prior.run?.verdict==='failed'&&(prior.depth||0)<2,'Repair limit reached.')
