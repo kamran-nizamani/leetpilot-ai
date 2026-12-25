@@ -137,10 +137,28 @@ async function main(){
     await page.getByText('User-confirmed',{exact:true}).first().waitFor()
     await nav('sync')
     const writes=[]
+    let releaseUpload,markUploadStarted,releaseConnect,markConnectStarted
+    const uploadStarted=new Promise(resolve=>{markUploadStarted=resolve})
+    const uploadGate=new Promise(resolve=>{releaseUpload=resolve})
+    const connectStarted=new Promise(resolve=>{markConnectStarted=resolve})
+    const connectGate=new Promise(resolve=>{releaseConnect=resolve})
+    async function reached(promise,label){
+      let timer
+      try{await Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error(label+' never reached the mock GitHub route')),8000)})])}
+      finally{clearTimeout(timer)}
+    }
     await page.route('https://api.github.com/**',async route=>{
       const req=route.request()
       const path=new URL(req.url()).pathname
       if(req.method()!=='GET')writes.push(path)
+      if(path==='/user'){
+        markConnectStarted()
+        await connectGate
+      }
+      if(req.method()==='POST'&&path.endsWith('/git/trees')){
+        markUploadStarted()
+        await uploadGate
+      }
       const json=path==='/user'?{login:'kamran-nizamani'}:
         path==='/user/repos'?[{private:true,permissions:{push:true},name:'practice-test',full_name:'kamran-nizamani/practice-test',default_branch:'main'}]:
         path.includes('/ref/heads/')?{object:{sha:'head'}}:
@@ -153,16 +171,46 @@ async function main(){
     await page.locator('#credential').fill('github_pat_'+'x'.repeat(40))
     await click('#connect')
     await click('dialog .primary')
+    try{
+      await reached(connectStarted,'Connection')
+      const pending=await page.evaluate(async()=>{
+        const {browserAction,capabilities}=await import('/web/hosted.js')
+        const errors={}
+        for(const action of ['connect','disconnect']){
+          try{await browserAction(action,{consent:true})}catch(e){errors[action]=e.message}
+        }
+        return {errors,connected:capabilities().connected}
+      })
+      assert.equal(pending.connected,false)
+      assert.match(pending.errors.connect,/Disconnect the current GitHub session/)
+      assert.match(pending.errors.disconnect,/Wait for the connection check to finish/)
+    }finally{releaseConnect()}
     await page.locator('#disconnect').waitFor()
     await click('#preview')
     await page.getByText('Queue these files').click()
     assert.equal(writes.length,0)
     await click('dialog .primary')
+    try{
+      await reached(uploadStarted,'Upload')
+      await click('#disconnect')
+      assert.equal(await page.evaluate(async()=> (await import('/web/hosted.js')).capabilities().connected),true,
+        'An in-flight upload must keep its connected session')
+      await page.getByText('Wait for the upload to finish before disconnecting.',{exact:true}).waitFor({timeout:3000})
+      assert.equal(await page.locator('#disconnect').isVisible(),true)
+      assert.equal(await page.locator('#credential').isVisible(),false)
+      assert.equal(writes.length,1)
+      const reconnect=await page.evaluate(async()=>{
+        const {browserAction}=await import('/web/hosted.js')
+        try{await browserAction('connect',{consent:true});return null}catch(e){return e.message}
+      })
+      assert.match(reconnect,/Disconnect the current GitHub session/)
+    }finally{releaseUpload()}
     await page.getByText('Uploaded',{exact:true}).waitFor()
     assert.equal(writes.length,3)
     await click('#disconnect')
     await page.locator('#credential').waitFor()
     assert.equal(await page.locator('#credential').inputValue(),'')
+    assert.equal(await page.evaluate(async()=> (await import('/web/hosted.js')).capabilities().connected),false)
     assert.deepEqual(failures.filter(url=>!url.startsWith('https://api.github.com/')),[])
     console.log('Web build passed · restricted network, hints, save, reload, review, file preview, custom entry, isolated profiles, deletion and five widths')
   }finally{
