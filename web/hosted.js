@@ -1,14 +1,16 @@
 import {$,el,button} from '../extension/ui.js'
 import {github} from '../shared/github.js'
-import {permitted,requireThat} from '../shared/rules.js'
+import {permitted,requireThat,practiceFiles,target} from '../shared/rules.js'
 import {browserAction as local} from './store.js'
 
-let client
+let client,connecting=false
 const jobs=[]
+const uploading=()=>jobs.some(job=>job.state==='Syncing')
 export const capabilities=()=>({online:true,runner:!!globalThis.WebAssembly&&!!globalThis.Worker,github:true,connected:!!client})
 
 async function upload(job){
-  requireThat(client,'Connect GitHub first.')
+  const session=client
+  requireThat(session,'Connect GitHub first.')
   requireThat(job&&job.state!=='Syncing'&&!job.link,'Check the pending upload.')
   job.state='Syncing'
   try{
@@ -17,7 +19,7 @@ async function upload(job){
     requireThat(a.confirmed,'Confirm this solution first.')
     const view=await local('preview',job)
     requireThat(JSON.stringify(view.files)===job.digest,'Files changed. Cancel and review them again.')
-    job.link=await client.sync(view)
+    job.link=await session.sync(view)
     job.state='Uploaded'
     job.error=''
   }catch(e){job.state='Failed';job.error=e.message}
@@ -27,24 +29,38 @@ export async function browserAction(action,b,signal){
   const job=jobs.find(j=>j.id===(b.key||b.id))
   switch(action){
     case 'connect':{
+      requireThat(!connecting&&!client&&!uploading(),'Disconnect the current GitHub session before connecting again.')
       const field=$('credential')
       const value=field.value.trim()
       field.value=''
       requireThat(value.startsWith('github_pat_'),'Enter a fine-grained token scoped to one private practice repository.')
-      const session=github(value)
-      const repos=await session.repositories()
-      requireThat(repos.length,'No writable private practice repository found.')
-      client=session
-      return repos
+      connecting=true
+      try{
+        const session=github(value)
+        const repos=await session.repositories()
+        requireThat(repos.length,'No writable private practice repository found.')
+        client=session
+        return repos
+      }finally{connecting=false}
     }
-    case 'disconnect':client=null;$('credential').value='';return
+    case 'disconnect':
+      requireThat(!connecting,'Wait for the connection check to finish.')
+      requireThat(!uploading(),'Wait for the upload to finish before disconnecting.')
+      client=null;$('credential').value='';return
     case 'jobs':return jobs
     case 'preview':{
-      const view=await local(action,b)
+      const a=await local('open',b)
+      const files=practiceFiles(a)
+      if(!b.repo)return {...files,localOnly:true}
+      let destination
+      try{destination=target(b.repo,b.branch)}
+      catch(e){return {...files,localOnly:true,warning:e.message}}
+      const view={...destination,...files}
       return {...view,digest:JSON.stringify(view.files)}
     }
     case 'enqueue':{
-      requireThat(b.publish&&b.consent&&!job,'Check the existing upload first.')
+      requireThat(client,'Connect GitHub first.')
+      requireThat(b.publish===true&&b.consent===true&&!job,'Check the existing upload first.')
       const item={...b,state:'Queued'}
       jobs.push(item)
       return upload(item)
@@ -81,7 +97,18 @@ export function configure({review,reset}){
   field.type='password';field.id='credential';field.autocomplete='off'
   field.placeholder='Fine-grained GitHub token'
   field.setAttribute('aria-label',field.placeholder)
-  $('connectRow').before(el('p','Use a short-lived token limited to one initialized private repository with Contents read/write. Sent only to GitHub. Reload to clear the connection and upload list.'),field)
+  const label=el('label','Saved version')
+  const picker=el('select')
+  picker.id='savedVersion'
+  label.append(picker)
+  $('syncTitle').after(label)
+  const help=el('div','','row flow')
+  for(const [title,url] of [['Create private repository with README ↗','https://github.com/new?name=leetpilot-solutions&visibility=private&auto_init=true'],['Create fine-grained token ↗','https://github.com/settings/personal-access-tokens/new']]){
+    const link=el('a',title)
+    link.href=url;link.target='_blank';link.rel='noopener noreferrer'
+    help.append(link)
+  }
+  $('connectRow').before(help,el('p','Choose Private and enable Add README. For the token choose Only select repositories, select that repo, and set Contents to Read and write. Sent only to GitHub. Reload to clear the connection and upload list.'),field)
   $('verify').before(button('Review code',review))
   $('copy').before(button('Reset',reset))
 }

@@ -41,10 +41,17 @@ async function main(){
     assert.equal(await page.locator('#hints p').count(),2)
     const code='def peak_window(nums, k):\n    return min(nums)'
     await page.locator('#code').fill(code)
-    await click('#save')
-    await page.getByText('Draft saved locally.').waitFor()
+    await nav('sync')
+    await page.getByText('Save and preview files',{exact:true}).click()
+    await page.getByText('Local file preview',{exact:true}).waitFor()
+    for(const file of ['solution.py','metadata.json','README.md'])assert.ok((await page.locator('#files').innerText()).includes(file))
+    assert.equal(await page.getByText('Queue these files').count(),0)
     await page.reload()
     await ready(page)
+    await nav('sync')
+    await page.locator('#savedVersion option').nth(1).waitFor({state:'attached'})
+    await page.locator('#savedVersion').selectOption({index:1})
+    await page.locator('#syncTitle').filter({hasText:'Peak Window'}).waitFor()
     await nav('history')
     await page.locator('#records .record').waitFor()
     await page.locator('#records').getByText('Open',{exact:true}).click()
@@ -52,6 +59,10 @@ async function main(){
     assert.equal(await page.locator('#code').inputValue(),code)
     await page.getByRole('button',{name:'Review code'}).click()
     await page.getByText('View sync preview').click()
+    await page.locator('#repo').fill('invalid')
+    await click('#preview')
+    await page.getByText('Local file preview',{exact:true}).waitFor()
+    assert.match(await page.locator('#files').innerText(),/return min/)
     await page.locator('#repo').fill('kamran-nizamani/practice-test')
     await click('#preview')
     await page.getByText('Download file bundle').waitFor()
@@ -104,6 +115,19 @@ async function main(){
         create:async()=>({prompt:async()=>'Fixture explanation',destroy(){}})
       }})
     })
+    const blocked=await page.evaluate(async()=>{
+      const {browserAction}=await import('/web/store.js')
+      const {catalog}=await import('/extension/catalog.js')
+      const before=(await browserAction('history',{})).stats.drafts
+      let status
+      try{
+        await browserAction('assist',{problem:{...catalog[0],context:'live assessment'},
+          code:'def peak_window(nums, k): return 0',mode:'explain',consent:true},new AbortController().signal)
+      }catch(e){status=e.status}
+      return {status,before,after:(await browserAction('history',{})).stats.drafts}
+    })
+    assert.equal(blocked.status,403)
+    assert.equal(blocked.after,blocked.before)
     await click('#explain')
     await click('dialog .primary')
     await page.getByText('Fixture explanation').waitFor()
@@ -113,10 +137,28 @@ async function main(){
     await page.getByText('User-confirmed',{exact:true}).first().waitFor()
     await nav('sync')
     const writes=[]
+    let releaseUpload,markUploadStarted,releaseConnect,markConnectStarted
+    const uploadStarted=new Promise(resolve=>{markUploadStarted=resolve})
+    const uploadGate=new Promise(resolve=>{releaseUpload=resolve})
+    const connectStarted=new Promise(resolve=>{markConnectStarted=resolve})
+    const connectGate=new Promise(resolve=>{releaseConnect=resolve})
+    async function reached(promise,label){
+      let timer
+      try{await Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error(label+' never reached the mock GitHub route')),8000)})])}
+      finally{clearTimeout(timer)}
+    }
     await page.route('https://api.github.com/**',async route=>{
       const req=route.request()
       const path=new URL(req.url()).pathname
       if(req.method()!=='GET')writes.push(path)
+      if(path==='/user'){
+        markConnectStarted()
+        await connectGate
+      }
+      if(req.method()==='POST'&&path.endsWith('/git/trees')){
+        markUploadStarted()
+        await uploadGate
+      }
       const json=path==='/user'?{login:'kamran-nizamani'}:
         path==='/user/repos'?[{private:true,permissions:{push:true},name:'practice-test',full_name:'kamran-nizamani/practice-test',default_branch:'main'}]:
         path.includes('/ref/heads/')?{object:{sha:'head'}}:
@@ -129,16 +171,92 @@ async function main(){
     await page.locator('#credential').fill('github_pat_'+'x'.repeat(40))
     await click('#connect')
     await click('dialog .primary')
+    try{
+      await reached(connectStarted,'Connection')
+      const pending=await page.evaluate(async()=>{
+        const {browserAction,capabilities}=await import('/web/hosted.js')
+        const errors={}
+        for(const action of ['connect','disconnect']){
+          try{await browserAction(action,{consent:true})}catch(e){errors[action]=e.message}
+        }
+        return {errors,connected:capabilities().connected}
+      })
+      assert.equal(pending.connected,false)
+      assert.match(pending.errors.connect,/Disconnect the current GitHub session/)
+      assert.match(pending.errors.disconnect,/Wait for the connection check to finish/)
+    }finally{releaseConnect()}
     await page.locator('#disconnect').waitFor()
     await click('#preview')
     await page.getByText('Queue these files').click()
     assert.equal(writes.length,0)
     await click('dialog .primary')
+    try{
+      await reached(uploadStarted,'Upload')
+      await click('#disconnect')
+      assert.equal(await page.evaluate(async()=> (await import('/web/hosted.js')).capabilities().connected),true,
+        'An in-flight upload must keep its connected session')
+      await page.getByText('Wait for the upload to finish before disconnecting.',{exact:true}).waitFor({timeout:3000})
+      assert.equal(await page.locator('#disconnect').isVisible(),true)
+      assert.equal(await page.locator('#credential').isVisible(),false)
+      assert.equal(writes.length,1)
+      const reconnect=await page.evaluate(async()=>{
+        const {browserAction}=await import('/web/hosted.js')
+        try{await browserAction('connect',{consent:true});return null}catch(e){return e.message}
+      })
+      assert.match(reconnect,/Disconnect the current GitHub session/)
+    }finally{releaseUpload()}
     await page.getByText('Uploaded',{exact:true}).waitFor()
     assert.equal(writes.length,3)
     await click('#disconnect')
     await page.locator('#credential').waitFor()
     assert.equal(await page.locator('#credential').inputValue(),'')
+    assert.equal(await page.evaluate(async()=> (await import('/web/hosted.js')).capabilities().connected),false)
+    // A custom problem may legitimately expect JSON null (Python None).
+    // JSON.stringify must not silently turn NaN or infinity into null.
+    await nav('practice')
+    await click('#custom')
+    const nullable={title:'Nullable result',statement:'Return no value or a list containing no value.',
+      constraints:'Use JSON-compatible results.',signature:'nullable(n)',
+      cases:'[{"args":[0],"expected":null},{"args":[1],"expected":[null]}]'}
+    for(const [name,value] of Object.entries(nullable))await page.locator('form [name='+name+']').fill(value)
+    await click('form .primary')
+    await page.getByText('Nullable result',{exact:true}).waitFor()
+    const invalid='def nullable(n):\n    return float("nan") if n == 0 else [float("inf")]'
+    await page.locator('#code').fill(invalid)
+    await click('#verify')
+    await result.filter({hasText:/Unsupported or oversized result|^passed|^failed/}).waitFor()
+    assert.match(await result.textContent(),/Unsupported or oversized result/,
+      'NaN must not pass a case whose expected result is null')
+    await page.reload()
+    await ready(page)
+    await nav('history')
+    await page.locator('#records .record').filter({hasText:'Nullable result'}).first().getByText('Open',{exact:true}).click()
+    await result.filter({hasText:/Unsupported or oversized result/}).waitFor()
+    await page.locator('#code').fill('def nullable(n):\n    return None if n == 0 else [None]')
+    await click('#verify')
+    await result.filter({hasText:/^passed/}).waitFor()
+    assert.match(await result.textContent(),/passed · 2 of 2/)
+    // Run real Monty WebAssembly with controlled, local-only fixtures.
+    const resultChecks=await page.evaluate(async()=>{
+      const {check}=await import('/runtime/python.js')
+      const cases=[
+        ['float("inf")',null,'error'],
+        ['-float("inf")',null,'error'],
+        ['[float("nan")]',[null],'error'],
+        ['[float("inf")]',[null],'error'],
+        ['[{1, 2}]',[null],'error'],
+        ['0',null,'failed'],
+        ['[None, True, 7, "text"]',[null,true,7,'text'],'passed'],
+        ['2.5',2,'failed'],
+      ]
+      const reports=[]
+      for(const [expression,expected,verdict] of cases){
+        const report=await check('def probe(): return '+expression,'probe',[{args:[],expected}],new AbortController().signal)
+        reports.push({expression,expected:verdict,actual:report.verdict})
+      }
+      return reports
+    })
+    for(const row of resultChecks)assert.equal(row.actual,row.expected,row.expression)
     assert.deepEqual(failures.filter(url=>!url.startsWith('https://api.github.com/')),[])
     console.log('Web build passed · restricted network, hints, save, reload, review, file preview, custom entry, isolated profiles, deletion and five widths')
   }finally{

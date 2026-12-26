@@ -4,7 +4,7 @@ Windows · 21 December 2026 · Node 24.14.0 · Playwright 1.62.1 · Chrome for T
 
 ## Web deployment checks
 
-The static build adds a separate Playwright workflow using the same response restrictions as the deployed site. It verifies five widths, two isolated browser profiles, draft retention across reloads, progressive hints, custom inputs, file preview, review and removal. It fails on an unexpected network request. It runs failing and passing Python solutions in WebAssembly, checks persisted results, and simulates browser AI and GitHub in an isolated profile. Real model weights and GitHub credentials are outside CI.
+The static build adds a separate Playwright workflow using the same response restrictions as the deployed site. It verifies five widths, two isolated browser profiles, draft retention across reloads, progressive hints, custom inputs, file preview, review and removal. It fails on an unexpected network request. It runs failing and passing Python solutions in WebAssembly, checks persisted results, and simulates browser AI and GitHub in an isolated profile. Real model weights and GitHub credentials are outside CI. The browser regression includes a custom exercise expecting null and nested null, rejects non-finite and unsupported results from actual WebAssembly execution, checks that the error survives a reload, and verifies ordinary None and incorrect answers separately.
 
 ## Reproduce
 
