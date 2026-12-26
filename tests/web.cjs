@@ -211,6 +211,52 @@ async function main(){
     await page.locator('#credential').waitFor()
     assert.equal(await page.locator('#credential').inputValue(),'')
     assert.equal(await page.evaluate(async()=> (await import('/web/hosted.js')).capabilities().connected),false)
+    // A custom problem may legitimately expect JSON null (Python None).
+    // JSON.stringify must not silently turn NaN or infinity into null.
+    await nav('practice')
+    await click('#custom')
+    const nullable={title:'Nullable result',statement:'Return no value or a list containing no value.',
+      constraints:'Use JSON-compatible results.',signature:'nullable(n)',
+      cases:'[{"args":[0],"expected":null},{"args":[1],"expected":[null]}]'}
+    for(const [name,value] of Object.entries(nullable))await page.locator('form [name='+name+']').fill(value)
+    await click('form .primary')
+    await page.getByText('Nullable result',{exact:true}).waitFor()
+    const invalid='def nullable(n):\n    return float("nan") if n == 0 else [float("inf")]'
+    await page.locator('#code').fill(invalid)
+    await click('#verify')
+    await result.filter({hasText:/Unsupported or oversized result|^passed|^failed/}).waitFor()
+    assert.match(await result.textContent(),/Unsupported or oversized result/,
+      'NaN must not pass a case whose expected result is null')
+    await page.reload()
+    await ready(page)
+    await nav('history')
+    await page.locator('#records .record').filter({hasText:'Nullable result'}).first().getByText('Open',{exact:true}).click()
+    await result.filter({hasText:/Unsupported or oversized result/}).waitFor()
+    await page.locator('#code').fill('def nullable(n):\n    return None if n == 0 else [None]')
+    await click('#verify')
+    await result.filter({hasText:/^passed/}).waitFor()
+    assert.match(await result.textContent(),/passed · 2 of 2/)
+    // Run real Monty WebAssembly with controlled, local-only fixtures.
+    const resultChecks=await page.evaluate(async()=>{
+      const {check}=await import('/runtime/python.js')
+      const cases=[
+        ['float("inf")',null,'error'],
+        ['-float("inf")',null,'error'],
+        ['[float("nan")]',[null],'error'],
+        ['[float("inf")]',[null],'error'],
+        ['[{1, 2}]',[null],'error'],
+        ['0',null,'failed'],
+        ['[None, True, 7, "text"]',[null,true,7,'text'],'passed'],
+        ['2.5',2,'failed'],
+      ]
+      const reports=[]
+      for(const [expression,expected,verdict] of cases){
+        const report=await check('def probe(): return '+expression,'probe',[{args:[],expected}],new AbortController().signal)
+        reports.push({expression,expected:verdict,actual:report.verdict})
+      }
+      return reports
+    })
+    for(const row of resultChecks)assert.equal(row.actual,row.expected,row.expression)
     assert.deepEqual(failures.filter(url=>!url.startsWith('https://api.github.com/')),[])
     console.log('Web build passed · restricted network, hints, save, reload, review, file preview, custom entry, isolated profiles, deletion and five widths')
   }finally{

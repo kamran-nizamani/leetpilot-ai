@@ -14,7 +14,13 @@ export async function check(code,name,tests,signal){
       const start=performance.now()
       try{
         const value=await session.feedRun(code+'\n'+name+'(*_lp_args)',{inputs:{_lp_args:test.args}})
-        const json=JSON.stringify(value)
+        // JSON.stringify converts NaN, Infinity and undefined array entries to null.
+        // None is a valid expected result, so reject lossy conversions first.
+        const json=JSON.stringify(value,(_key,item)=>{
+          if(item===null||typeof item==='boolean'||typeof item==='string'||
+            (typeof item==='number'&&Number.isFinite(item))||Array.isArray(item))return item
+          throw Error('Unsupported or oversized result')
+        })
         if(!json||json.length>8000)throw Error('Unsupported or oversized result')
         const ok=json===JSON.stringify(test.expected)
         if(ok)passed++
