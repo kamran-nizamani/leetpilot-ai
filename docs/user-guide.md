@@ -2,7 +2,7 @@
 
 ## Problem entry
 
-Use permitted content only. For a custom problem supply title, statement, constraints, a plain Python signature and 1–12 checked examples. Example for the signature `add(a, b)`:
+Use permitted content only. For a custom problem supply title, statement, constraints, a plain Python signature (valid function name and distinct, nonreserved parameters; `__debug__` cannot be bound) and 1–12 checked examples. Example for the signature `add(a, b)`:
 
 ```json
 [{"args":[2,5],"expected":7},{"args":[-1,1],"expected":0}]
