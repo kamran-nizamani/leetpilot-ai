@@ -71,6 +71,13 @@ async function main(){
     await click('#custom')
     const fields={title:'Two hills',statement:'Add heights',constraints:'Integers',signature:'hills(a, b)',cases:'[{"args":[3,4],"expected":7}]'}
     for(const [name,value] of Object.entries(fields))await page.locator('form [name='+name+']').fill(value)
+    for(const signature of ['__debug__(a, b)','hills(__debug__, b)']){
+      await page.locator('form [name=signature]').fill(signature)
+      await click('form .primary')
+      await page.getByText('Python reserves __debug__; choose another function or parameter name.',{exact:true}).waitFor()
+      assert.equal(await page.locator('dialog[open]').count(),1)
+    }
+    await page.locator('form [name=signature]').fill(fields.signature)
     await click('form .primary')
     await page.getByText('Two hills',{exact:true}).waitFor()
     await click('#save')
