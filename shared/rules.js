@@ -27,6 +27,7 @@ export function normalize(p){
   const match=/^([A-Za-z_]\w*)\(([a-zA-Z_]\w*(?:,\s*[a-zA-Z_]\w*)*)?\)$/.exec(signature)
   requireThat(match,'Use a signature like climb(nums, k).')
   const names=[match[1],...match[2]?.split(/,\s*/)??[]]
+  requireThat(!names.includes('__debug__'),'Python reserves __debug__; choose another function or parameter name.')
   requireThat(new Set(names.slice(1)).size===names.length-1 && !names.some(x=>/^(def|and|as|assert|async|await|break|class|continue|del|elif|else|except|False|finally|for|from|global|if|import|in|is|lambda|None|nonlocal|not|or|pass|raise|return|True|try|while|with|yield)$/.test(x)),'Use valid, distinct Python parameters.')
   requireThat(Array.isArray(p.cases)&&p.cases.length>0&&p.cases.length<=12,'Provide 1–12 example cases.')
   const cases=p.cases.map(c=>{
