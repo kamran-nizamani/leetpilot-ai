@@ -24,3 +24,12 @@ test('assessment signals and missing consent fail closed',()=>{
   assert.throws(()=>validate({...p,constraints:''}))
   assert.throws(()=>validate({...p,cases:[]}))
 })
+
+test('custom Python signatures reject assignment to __debug__ but permit soft keywords',()=>{
+  const base={title:'Compare integers',statement:'Return the integer value.',constraints:'Safe integers',cases:[{args:[1],expected:1}]}
+  for(const signature of ['__debug__(x)','f(__debug__)']){
+    assert.throws(()=>validate({...base,signature}),/Python reserves __debug__/)
+  }
+  assert.equal(validate({...base,signature:'match(case)'}).signature,'match(case)')
+  assert.equal(validate({...base,signature:'f(__debug___)'}).signature,'f(__debug___)')
+})
