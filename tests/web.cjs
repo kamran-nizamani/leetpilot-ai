@@ -264,6 +264,57 @@ async function main(){
       return reports
     })
     for(const row of resultChecks)assert.equal(row.actual,row.expected,row.expression)
+    // Local, mocked model output: editing an assisted draft must preserve
+    // provenance, including when the exact edited code already exists as manual.
+    const lineage=await page.evaluate(async()=>{
+      const {browserAction}=await import('/web/store.js')
+      const problem={title:'Provenance fixture',statement:'Return a number.',constraints:'Integer result.',
+        signature:'probe()',cases:[{args:[],expected:3}]}
+      const original='def probe(): return 1', generated='def probe(): return 2', edited='def probe(): return 3'
+      const manual=await browserAction('save',{problem,code:original})
+      const independent=await browserAction('save',{problem,code:edited})
+      Object.defineProperty(globalThis,'LanguageModel',{configurable:true,value:{
+        availability:async()=>'available',
+        create:async()=>({prompt:async()=>generated,destroy(){}})
+      }})
+      const a=await browserAction('assist',{problem,code:original,id:manual.id,mode:'generate',consent:true},new AbortController().signal)
+      const changed=await browserAction('save',{problem,code:edited,id:a.id})
+      const repeated=await browserAction('save',{problem,code:edited,id:changed.id})
+      const originalRecord=await browserAction('open',{id:independent.id})
+      const freshEdit=await browserAction('save',{problem,code:'def probe(): return 4',id:a.id})
+      // The reverse collision also keeps an independently saved manual record distinct.
+      const manualAfter=await browserAction('save',{problem,code:generated})
+      // When AI returns exact previously saved manual code, retain both origins.
+      Object.defineProperty(globalThis,'LanguageModel',{configurable:true,value:{
+        availability:async()=>'available',
+        create:async()=>({prompt:async()=>original,destroy(){}})
+      }})
+      const sameCode=await browserAction('assist',{problem,code:original,id:manual.id,mode:'generate',consent:true},new AbortController().signal)
+      const manualBefore=await browserAction('open',{id:manual.id})
+      const preview=await browserAction('preview',{id:changed.id,repo:'kamran-nizamani/practice-test',branch:'main'})
+      return {a,changed,repeated,originalRecord,freshEdit,manualAfter,sameCode,manualBefore,meta:JSON.parse(Object.entries(preview.files).find(([path])=>path.endsWith('/metadata.json'))[1])}
+    })
+    assert.equal(lineage.a.source,'AI-assisted')
+    assert.equal(lineage.changed.source,'Edited with AI')
+    assert.notEqual(lineage.changed.id,lineage.originalRecord.id)
+    assert.equal(lineage.originalRecord.source,'Manual')
+    assert.equal(lineage.changed.previous,lineage.a.code)
+    assert.deepEqual(lineage.changed.guidance,lineage.a.guidance)
+    assert.equal(lineage.repeated.id,lineage.changed.id)
+    assert.equal(lineage.meta.source,'Edited with AI')
+    assert.equal(lineage.freshEdit.source,'Edited with AI')
+    assert.equal(lineage.freshEdit.previous,lineage.a.code)
+    assert.equal(lineage.freshEdit.run,null)
+    assert.equal(lineage.freshEdit.confirmed,null)
+    assert.equal(lineage.manualAfter.source,'Manual')
+    assert.notEqual(lineage.manualAfter.id,lineage.a.id)
+    assert.equal(lineage.sameCode.source,'AI-assisted')
+    assert.notEqual(lineage.sameCode.id,lineage.manualBefore.id)
+    assert.equal(lineage.manualBefore.source,'Manual')
+    await page.reload()
+    await ready(page)
+    await nav('history')
+    await page.locator('#records .record').filter({hasText:'Provenance fixture'}).filter({hasText:'Edited with AI'}).first().waitFor()
     assert.deepEqual(failures.filter(url=>!url.startsWith('https://api.github.com/')),[])
     console.log('Web build passed · restricted network, hints, save, reload, review, file preview, custom entry, isolated profiles, deletion and five widths')
   }finally{
