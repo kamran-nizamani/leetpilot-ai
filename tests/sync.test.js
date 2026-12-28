@@ -138,3 +138,56 @@ test('Private repository discovery continues past the first page',async()=>{
   })
   assert.deepEqual(await client.repositories(),[{repo:'kamran-nizamani/practice',branch:'main'}])
 })
+
+test('reconcile only exact remote bytes, including BOM and invalid UTF-8 controls',async()=>{
+  const s=storage(':memory:')
+  try{
+    const a=s.confirm(s.save(catalog[0],'# replacement character: �\ndef peak_window(nums, k): return 0').id)
+    const p=preview(a,repo,branch)
+    const [solution]=Object.keys(p.files)
+    const entries=Object.entries(p.files)
+    let change=bytes=>bytes, writes=0
+    const adapter=github('fixture',async(url,options)=>{
+      if(options.method!=='GET'){writes++;throw new Error('unexpected write')}
+      const path=new URL(url).pathname
+      if(path==='/user')return Response.json({login:'kamran-nizamani'})
+      if(path==='/user/repos')return Response.json([{private:true,full_name:repo,name:'practice-test',permissions:{push:true}}])
+      if(path.endsWith('/git/ref/heads/main'))return Response.json({object:{sha:'base'}})
+      if(path.endsWith('/git/commits/base'))return Response.json({tree:{sha:'root'}})
+      if(path.endsWith('/git/trees/root'))return Response.json({tree:entries.map(([path],i)=>({path,sha:String(i),mode:'100644',type:'blob'}))})
+      const [file,content]=entries[Number(path.split('/').at(-1))]
+      let bytes=Buffer.from(content,'utf8')
+      if(file===solution)bytes=change(bytes)
+      return Response.json({encoding:'base64',content:Buffer.isBuffer(bytes)?bytes.toString('base64'):bytes})
+    })
+    assert.match(await adapter.sync(p),/solution.py$/)
+    const controls=[
+      [bytes=>Buffer.concat([Buffer.from([0xef,0xbb,0xbf]),bytes]),'added BOM'],
+      [bytes=>Buffer.concat([bytes.subarray(0,bytes.indexOf(Buffer.from('�'))),Buffer.from([0xff]),bytes.subarray(bytes.indexOf(Buffer.from('�'))+3)]),'malformed UTF-8'],
+      [()=>'*not-base64*','invalid base64'],
+    ]
+    {
+      const failures=[]
+      for(const [mutate,label] of controls){
+        change=mutate
+        try{await assert.rejects(adapter.sync(p),{status:409,message:'Remote edits require review.'})}
+        catch{failures.push(label)}
+      }
+      p.files[solution]='\uFEFF'+p.files[solution]
+      entries[0][1]=p.files[solution]
+      change=bytes=>bytes
+      try{assert.match(await adapter.sync(p),/solution.py$/)}
+      catch{failures.push('exact BOM')}
+      assert.deepEqual(failures,[])
+    }
+    assert.equal(writes,0)
+  }finally{s.db.close()}
+})
+
+test('refuse unpaired surrogate in approved files before requesting GitHub',async()=>{
+  let calls=0
+  const adapter=github('fixture',async()=>{calls++;throw new Error('unexpected request')})
+  await assert.rejects(adapter.sync({files:{'solution.py':'# invalid \uD800'}}),
+    {status:409,message:'Approved files contain invalid Unicode. Review the local draft.'})
+  assert.equal(calls,0)
+})
