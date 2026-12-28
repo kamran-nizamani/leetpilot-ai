@@ -44,17 +44,29 @@ async function read(store,id){
   requireThat(record,'This draft is no longer in this browser.')
   return record
 }
-async function save({problem,code,id,guidance,depth=0}){
+async function save({problem,code,id,guidance,depth}){
   const p=await validate(problem)
   codeText(code)
   const hash=await digest(code)
-  const identity=p.id+':'+hash
+  const baseIdentity=p.id+':'+hash
   return transaction('readwrite',async store=>{
-    const existing=await result(store.index('id').get(identity))
-    if(existing)return existing
     const prior=id?await result(store.index('id').get(id)):null
-    const record={id:identity,problem:p,code,code_hash:hash,source:guidance?'AI-assisted':'Manual',guidance,depth,
-      previous:prior?.problem.id===p.id?prior.code:'',stamp:new Date().toISOString(),confirmed:null,run:null}
+    const related=prior?.problem.id===p.id?prior:null
+    // Saving an unchanged draft retains its existing evidence and origin.
+    if(!guidance&&related?.code===code)return related
+    const source=guidance?'AI-assisted':related&&(related.source!=='Manual'||related.guidance)?'Edited with AI':'Manual'
+    const assisted=source!=='Manual'
+    let identity=baseIdentity
+    let existing=await result(store.index('id').get(identity))
+    // Older records use only problem and code hash. Keep those IDs and
+    // their history intact, but never merge manual and assisted origins.
+    if(existing&&(existing.source!=='Manual')!==assisted){
+      identity+=assisted?':ai':':manual'
+      existing=await result(store.index('id').get(identity))
+    }
+    if(existing)return existing
+    const record={id:identity,problem:p,code,code_hash:hash,source,guidance:guidance??related?.guidance??null,
+      depth:depth??related?.depth??0,previous:related?.code??'',stamp:new Date().toISOString(),confirmed:null,run:null}
     record.cursor=await result(store.add(record))
     return record
   })
