@@ -9,6 +9,13 @@ async function jsonBody(stream,limit){
   }
   return JSON.parse(data+decoder.decode())
 }
+function sameBytes(blob,content){
+  if(blob?.encoding!=='base64'||typeof blob.content!=='string')return false
+  let remote
+  try{remote=atob(blob.content)}catch{return false}
+  const expected=new TextEncoder().encode(content)
+  return remote.length===expected.length&&expected.every((byte,i)=>byte===remote.charCodeAt(i))
+}
 export function github(token,request=fetch){
   async function call(path,method='GET',data){
     const res=await request('https://api.github.com'+path,{method,redirect:'error',signal:AbortSignal.timeout(12000),
@@ -44,6 +51,9 @@ export function github(token,request=fetch){
       .map(r=>({repo:r.full_name,branch:r.default_branch}))
   }
   async function sync(p){
+    const files=Object.entries(p.files)
+    requireThat(files.every(([,content])=>typeof content==='string'&&content.isWellFormed()),
+      'Approved files contain invalid Unicode. Review the local draft.',409)
     const repos=await repositories()
     requireThat(repos.some(r=>r.repo===p.repo),'Destination unavailable or not private.',403)
     const api='/repos/'+p.repo
@@ -57,7 +67,6 @@ export function github(token,request=fetch){
     const tree=await call(api+'/git/trees/'+parent.tree.sha+'?recursive=1')
     requireThat(!tree.truncated,'Review large repository manually.',409)
     const items=new Map(tree.tree.map(t=>[t.path,t]))
-    const files=Object.entries(p.files)
     const existing=files.filter(([path])=>items.has(path))
     const parts=p.dir.split('/')
     for(let i=1;i<=parts.length;i++){
@@ -71,7 +80,7 @@ export function github(token,request=fetch){
         const item=items.get(path)
         requireThat(item.mode==='100644','Remote file type changed.',409)
         const blob=await call(api+'/git/blobs/'+item.sha)
-        requireThat(blob.encoding==='base64'&&new TextDecoder().decode(Uint8Array.from(atob(blob.content),c=>c.charCodeAt(0)))===content,
+        requireThat(sameBytes(blob,content),
           'Remote edits require review.',409)
       }
       return link+'/blob/'+head.object.sha+'/'+p.dir+'/solution.py'
