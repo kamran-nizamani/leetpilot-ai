@@ -64,7 +64,12 @@ async function save({problem,code,id,guidance,depth}){
       identity+=assisted?':ai':':manual'
       existing=await result(store.index('id').get(identity))
     }
-    if(existing)return existing
+    if(existing){
+      // Legacy malformed UTF-16 could share a UTF-8 hash with valid U+FFFD.
+      // Never silently claim to save a different version or overwrite history.
+      requireThat(existing.code===code,'A saved draft has conflicting code. Export or delete it before saving this version.',409)
+      return existing
+    }
     const record={id:identity,problem:p,code,code_hash:hash,source,guidance:guidance??related?.guidance??null,
       depth:depth??related?.depth??0,previous:related?.code??'',stamp:new Date().toISOString(),confirmed:null,run:null}
     record.cursor=await result(store.add(record))
