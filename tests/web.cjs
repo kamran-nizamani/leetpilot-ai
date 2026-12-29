@@ -296,6 +296,54 @@ async function main(){
       return reports
     })
     for(const row of resultChecks)assert.equal(row.actual,row.expected,row.expression)
+    // IndexedDB IDs hash UTF-8 bytes. A lone surrogate used to hash to
+    // the same ID as a genuine replacement character and return another draft.
+    const unicode=await page.evaluate(async()=>{
+      const {browserAction}=await import('/web/store.js')
+      const problem={title:'Unicode fixture',statement:'Return a number.',constraints:'Integer result.',
+        signature:'probe()',cases:[{args:[],expected:1}]}
+      const valid='def probe(): return 1\n# سنڌي 🚀 �'
+      const a=await browserAction('save',{problem,code:valid})
+      const before=(await browserAction('history',{})).stats.drafts
+      const rejected=[]
+      for(const surrogate of ['\uD800','\uDC00']){
+        try{await browserAction('save',{problem,code:valid.replace('�',surrogate),id:a.id});rejected.push(false)}
+        catch(e){rejected.push(e.status===400)}
+      }
+      const reopened=await browserAction('open',{id:a.id})
+      const repeated=await browserAction('save',{problem,code:valid})
+      return {rejected,before,after:(await browserAction('history',{})).stats.drafts,
+        codeMatches:reopened.code===valid,repeatMatches:repeated.id===a.id}
+    })
+    assert.equal(unicode.before,unicode.after)
+    assert.ok(unicode.codeMatches&&unicode.repeatMatches)
+    // Seed an old malformed record with the same historical UTF-8 hash.
+    // A new valid draft must not be reported as saved if that ID is occupied.
+    const legacy=await page.evaluate(async()=>{
+      const {browserAction}=await import('/web/store.js')
+      const problem={title:'Legacy Unicode fixture',statement:'Return a number.',constraints:'Integer result.',
+        signature:'probe()',cases:[{args:[],expected:1}]}
+      const valid='def probe(): return 1\n# �'
+      const a=await browserAction('save',{problem,code:valid})
+      const db=await new Promise((resolve,reject)=>{
+        const request=indexedDB.open('leetpilot-practice',1)
+        request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error)
+      })
+      const malformed=valid.replace('�','\uD800')
+      await new Promise((resolve,reject)=>{
+        const tx=db.transaction('snapshots','readwrite')
+        tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error)
+        tx.objectStore('snapshots').put({...a,code:malformed})
+      })
+      db.close()
+      let status
+      try{await browserAction('save',{problem,code:valid})}
+      catch(e){status=e.status}
+      const retained=await browserAction('open',{id:a.id})
+      return {status,unchanged:retained.code===malformed}
+    })
+    assert.deepEqual({rejected:unicode.rejected,legacy:legacy.status},{rejected:[true,true],legacy:409})
+    assert.equal(legacy.unchanged,true)
     // Local, mocked model output: editing an assisted draft must preserve
     // provenance, including when the exact edited code already exists as manual.
     const lineage=await page.evaluate(async()=>{
