@@ -218,6 +218,38 @@ async function main(){
     await page.locator('#credential').waitFor()
     assert.equal(await page.locator('#credential').inputValue(),'')
     assert.equal(await page.evaluate(async()=> (await import('/web/hosted.js')).capabilities().connected),false)
+    // The shared adapter must also retain exact byte semantics in Chromium.
+    const reconciliation=await page.evaluate(async()=>{
+      const {github}=await import('/shared/github.js')
+      const repo='kamran-nizamani/practice-test',dir='problems/fixture'
+      const file=dir+'/solution.py',content='# �'
+      const encode=bytes=>btoa(String.fromCharCode(...bytes))
+      const expected=new TextEncoder().encode(content)
+      let remote=encode(expected),writes=0
+      const adapter=github('synthetic',async(url,options)=>{
+        if(options.method!=='GET'){writes++;throw Error('unexpected write')}
+        const path=new URL(url).pathname
+        const body=path==='/user'?{login:'kamran-nizamani'}:
+          path==='/user/repos'?[{private:true,permissions:{push:true},name:'practice-test',full_name:repo}]:
+          path.includes('/ref/heads/')?{object:{sha:'base'}}:
+          path.endsWith('/commits/base')?{tree:{sha:'root'}}:
+          path.endsWith('/trees/root')?{tree:[{path:file,mode:'100644',sha:'blob',type:'blob'}]}:
+          {encoding:'base64',content:remote}
+        return Response.json(body)
+      })
+      const payload={repo,branch:'main',dir,files:{[file]:content}}
+      const exact=await adapter.sync(payload)
+      const conflicts=[]
+      for(const bytes of [[0xef,0xbb,0xbf,...expected],[35,32,255]]){
+        remote=encode(bytes)
+        try{await adapter.sync(payload);conflicts.push(null)}
+        catch(e){conflicts.push(e.status)}
+      }
+      return {exact,conflicts,writes}
+    })
+    assert.match(reconciliation.exact,/solution.py$/)
+    assert.deepEqual(reconciliation.conflicts,[409,409])
+    assert.equal(reconciliation.writes,0)
     // A custom problem may legitimately expect JSON null (Python None).
     // JSON.stringify must not silently turn NaN or infinity into null.
     await nav('practice')
