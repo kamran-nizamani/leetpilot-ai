@@ -52,6 +52,7 @@ export function normalize(p){
 }
 export function codeText(code){
   text(code,16000,'Python code')
+  requireThat(code.isWellFormed(),'Python code contains invalid Unicode. Correct the text before saving.')
   requireThat(!/(?:github_pat_|gh[pours]_|sk-proj-|-----BEGIN [A-Z ]*PRIVATE KEY-----)/.test(code),'Remove credentials before saving.')
   return code
 }
