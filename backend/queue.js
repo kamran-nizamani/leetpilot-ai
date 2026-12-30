@@ -11,9 +11,17 @@ export function outbox(store){
     requireThat(record.confirmed&&p.digest===digest,'Confirm acceptance and review an up-to-date preview.')
     return transaction(()=>{
       const result=db.prepare("INSERT OR IGNORE INTO jobs(id,attempt,repo,branch,state) VALUES(?,?,?,?,'Queued')").run(p.key,id,repo,branch)
+      const serialized=JSON.stringify(p)
       if(result.changes){
-        db.prepare('INSERT INTO payloads VALUES(?,?)').run(p.key,JSON.stringify(p))
+        db.prepare('INSERT INTO payloads VALUES(?,?)').run(p.key,serialized)
         event('Queued',id)
+      }else{
+        // The directory and queue key intentionally identify the code, not
+        // mutable verification/provenance metadata. A new approval may not
+        // silently reuse a job containing a different immutable payload.
+        const existing=db.prepare('SELECT payload FROM payloads WHERE id=?').get(p.key)
+        requireThat(existing?.payload===serialized,
+          'An existing upload has different approved files. Review the original job or select a different branch.',409)
       }
       return list()
     })
