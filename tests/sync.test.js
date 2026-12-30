@@ -191,3 +191,33 @@ test('refuse unpaired surrogate in approved files before requesting GitHub',asyn
     {status:409,message:'Approved files contain invalid Unicode. Review the local draft.'})
   assert.equal(calls,0)
 })
+
+for(const state of ['Queued','Synced','Cancelled'])test('changed preview cannot reuse a '+state+' upload',async()=>{
+  const s=storage(':memory:')
+  try{
+    const q=outbox(s),a=draft(s)
+    const original=preview(a,repo,branch)
+    q.enqueue(a.id,repo,branch,original.digest)
+    if(state==='Synced')await q.tick({sync:async()=> 'fixture-commit'})
+    if(state==='Cancelled')q.change(original.key,'cancel')
+    assert.deepEqual(q.enqueue(a.id,repo,branch,original.digest),q.list())
+    const changed=s.verify(a.id,{verdict:'passed',cases:[]})
+    const updated=preview(changed,repo,branch)
+    assert.equal(updated.key,original.key)
+    assert.notEqual(updated.digest,original.digest)
+    assert.throws(()=>q.enqueue(changed.id,repo,branch,updated.digest),{status:409,message:/different approved files/})
+    assert.equal(q.list().length,1)
+    assert.equal(q.list()[0].state,state)
+    const payload=JSON.parse(s.db.prepare('SELECT payload FROM payloads WHERE id=?').get(original.key).payload)
+    assert.deepEqual(payload,original)
+    if(state==='Queued'){
+      const sent=[]
+      await q.tick({sync:async p=>{sent.push(p);return 'fixture-commit'}})
+      assert.deepEqual(sent,[original])
+    }
+    const other=preview(changed,repo,'review-branch')
+    assert.notEqual(other.key,original.key)
+    q.enqueue(changed.id,repo,other.branch,other.digest)
+    assert.equal(q.list().length,2)
+  }finally{s.db.close()}
+})
