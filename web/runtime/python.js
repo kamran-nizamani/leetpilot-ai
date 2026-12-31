@@ -2,6 +2,14 @@ import {Monty} from '@pydantic/monty/wasm'
 import workerUrl from '@pydantic/monty/wasm/worker?worker&url'
 
 export async function check(code,name,tests,signal){
+  // Monty binds input names as globals before running the snippet. A fixed
+  // helper could be overwritten by ordinary submitted code (or be the
+  // function being tested), changing the arguments used for the verdict.
+  // Choose an identifier absent from the submitted source, accounting for
+  // Python's identifier normalization. Keep inputs structured, not code.
+  const source=code.normalize('NFKC')
+  let argsName='_lp_args'
+  for(let suffix=1;source.includes(argsName)||name===argsName;suffix++)argsName='_lp_args_'+suffix
   const pool=await Monty.create({workerUrl,minProcesses:0,maxProcesses:1,maxCheckoutsPerWorker:1,requestTimeout:3})
   const stop=()=>pool.close()
   signal.addEventListener('abort',stop,{once:true})
@@ -13,7 +21,7 @@ export async function check(code,name,tests,signal){
       const session=await pool.checkout({limits:{maxMemory:16000000,maxFeedDurationSecs:1,maxRecursionDepth:100},printCallback:()=>{}})
       const start=performance.now()
       try{
-        const value=await session.feedRun(code+'\n'+name+'(*_lp_args)',{inputs:{_lp_args:test.args}})
+        const value=await session.feedRun(code+'\n'+name+'(*'+argsName+')',{inputs:{[argsName]:test.args}})
         // JSON.stringify converts NaN, Infinity and undefined array entries to null.
         // None is a valid expected result, so reject lossy conversions first.
         const json=JSON.stringify(value,(_key,item)=>{
