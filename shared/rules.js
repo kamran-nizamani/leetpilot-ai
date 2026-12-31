@@ -75,3 +75,9 @@ export function practiceFiles(a){
   const files={[dir+'/solution.py']:a.code,[dir+'/metadata.json']:JSON.stringify(meta,null,2)+'\n',[dir+'/README.md']:summary}
   return {category,dir,files}
 }
+
+// The user reviews a destination as well as file contents. Keep the binding
+// identical for the desktop digest and the hosted tab's serialized approval.
+export function approvalDescriptor({repo,branch,files}){
+  return JSON.stringify([repo,branch,files])
+}
