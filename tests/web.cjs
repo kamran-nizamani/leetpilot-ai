@@ -317,6 +317,38 @@ async function main(){
       return reports
     })
     for(const row of resultChecks)assert.equal(row.actual,row.expected,row.expression)
+    // The judge must not share a fixed helper variable name with submissions.
+    const argumentChecks=await page.evaluate(async()=>{
+      const {check}=await import('/runtime/python.js')
+      const fixtures=[
+        {code:'def _lp_args(n): return n + 1',name:'_lp_args',args:[3],expected:4,verdict:'passed'},
+        {code:'_lp_args = [9]\ndef probe(n): return n',name:'probe',args:[1],expected:9,verdict:'failed'},
+        {code:'_lp_args = [9]\n_lp_args_1 = [8]\ndef probe(n): return n',name:'probe',args:[1],expected:1,verdict:'passed'},
+        {code:'def probe(n): return n + 1',name:'probe',args:[3],expected:4,verdict:'passed'}
+      ]
+      const reports=[]
+      for(const fixture of fixtures){
+        const {code,name,args,expected,verdict}=fixture
+        const report=await check(code,name,[{args,expected}],new AbortController().signal)
+        reports.push({name,code,actual:report.verdict,expected:verdict,report})
+      }
+      return reports
+    })
+    assert.deepEqual(argumentChecks.map(row=>row.actual),argumentChecks.map(row=>row.expected),JSON.stringify(argumentChecks))
+    assert.deepEqual(argumentChecks.map(row=>row.report.cases[0].actual),[4,1,1,4])
+    // Exercise the same legitimate function name through the custom form.
+    await nav('practice')
+    await click('#custom')
+    const helperName={title:'Helper name overlap',statement:'Increment the input.',
+      constraints:'Use a single integer.',signature:'_lp_args(n)',
+      cases:'[{"args":[3],"expected":4},{"args":[7],"expected":8}]'}
+    for(const [name,value] of Object.entries(helperName))await page.locator('form [name='+name+']').fill(value)
+    await click('form .primary')
+    await page.getByText('Helper name overlap',{exact:true}).waitFor()
+    await page.locator('#code').fill('def _lp_args(n): return n + 1')
+    await click('#verify')
+    await result.filter({hasText:/^passed/}).waitFor()
+    assert.match(await result.textContent(),/passed · 2 of 2/)
     // IndexedDB IDs hash UTF-8 bytes. A lone surrogate used to hash to
     // the same ID as a genuine replacement character and return another draft.
     const unicode=await page.evaluate(async()=>{
