@@ -1,6 +1,6 @@
 import {$,el,button} from '../extension/ui.js'
 import {github} from '../shared/github.js'
-import {permitted,requireThat,practiceFiles,target} from '../shared/rules.js'
+import {permitted,requireThat,practiceFiles,target,approvalDescriptor} from '../shared/rules.js'
 import {browserAction as local} from './store.js'
 
 let client,connecting=false
@@ -18,7 +18,7 @@ async function upload(job){
     permitted({...a.problem,context:a.code},true)
     requireThat(a.confirmed,'Confirm this solution first.')
     const view=await local('preview',job)
-    requireThat(JSON.stringify(view.files)===job.digest,'Files changed. Cancel and review them again.')
+    requireThat(approvalDescriptor(view)===job.digest,'Destination or files changed. Cancel and review them again.')
     job.link=await session.sync(view)
     job.state='Uploaded'
     job.error=''
@@ -56,7 +56,7 @@ export async function browserAction(action,b,signal){
       try{destination=target(b.repo,b.branch)}
       catch(e){return {...files,localOnly:true,warning:e.message}}
       const view={...destination,...files}
-      return {...view,digest:JSON.stringify(view.files)}
+      return {...view,digest:approvalDescriptor(view)}
     }
     case 'enqueue':{
       requireThat(client,'Connect GitHub first.')
