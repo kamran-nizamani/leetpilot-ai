@@ -144,6 +144,7 @@ async function main(){
     await page.getByText('User-confirmed',{exact:true}).first().waitFor()
     await nav('sync')
     const writes=[]
+    let destinationProbe=false
     let releaseUpload,markUploadStarted,releaseConnect,markConnectStarted
     const uploadStarted=new Promise(resolve=>{markUploadStarted=resolve})
     const uploadGate=new Promise(resolve=>{releaseUpload=resolve})
@@ -162,12 +163,12 @@ async function main(){
         markConnectStarted()
         await connectGate
       }
-      if(req.method()==='POST'&&path.endsWith('/git/trees')){
+      if(!destinationProbe&&req.method()==='POST'&&path.endsWith('/git/trees')){
         markUploadStarted()
         await uploadGate
       }
       const json=path==='/user'?{login:'kamran-nizamani'}:
-        path==='/user/repos'?[{private:true,permissions:{push:true},name:'practice-test',full_name:'kamran-nizamani/practice-test',default_branch:'main'}]:
+        path==='/user/repos'?[{private:true,permissions:{push:true},name:'practice-test',full_name:'kamran-nizamani/practice-test',default_branch:'main'},...(destinationProbe?[{private:true,permissions:{push:true},name:'other-practice',full_name:'kamran-nizamani/other-practice',default_branch:'main'}]:[])]:
         path.includes('/ref/heads/')?{object:{sha:'head'}}:
         path.endsWith('/commits/head')?{tree:{sha:'base'}}:
         path.endsWith('/trees/base')?{tree:[]}:
@@ -193,6 +194,26 @@ async function main(){
       assert.match(pending.errors.disconnect,/Wait for the connection check to finish/)
     }finally{releaseConnect()}
     await page.locator('#disconnect').waitFor()
+    // A preview for one destination must never authorize another, even
+    // when both repositories are private and the reviewed file bytes match.
+    destinationProbe=true
+    try{
+      const rejected=await page.evaluate(async()=>{
+        const {browserAction}=await import('/web/hosted.js')
+        const id=document.querySelector('#savedVersion').value
+        const repo='kamran-nizamani/practice-test',branch='main'
+        const reviewed=await browserAction('preview',{id,repo,branch})
+        const outcomes=[]
+        for(const target of [{repo,branch:'other-branch'},{repo:'kamran-nizamani/other-practice',branch}]){
+          const jobs=await browserAction('enqueue',{id,...target,digest:reviewed.digest,publish:true,consent:true})
+          outcomes.push({state:jobs.find(j=>j.id===id).state,error:jobs.find(j=>j.id===id).error})
+          await browserAction('cancel',{key:id})
+        }
+        return outcomes
+      })
+      assert.ok(rejected.every(job=>job.state==='Failed'&&/review/i.test(job.error)),JSON.stringify(rejected))
+      assert.equal(writes.length,0,'A changed destination must not reach any GitHub write')
+    }finally{destinationProbe=false}
     await click('#preview')
     await page.getByText('Queue these files').click()
     assert.equal(writes.length,0)
