@@ -7,7 +7,7 @@ import {storage} from '../backend/db.js'
 import {catalog} from '../extension/catalog.js'
 import {outbox} from '../backend/queue.js'
 import {preview,github,target} from '../backend/github.js'
-import {Fault} from '../backend/domain.js'
+import {Fault,hash} from '../backend/domain.js'
 
 const repo='kamran-nizamani/practice-test',branch='main'
 function draft(s){
@@ -219,5 +219,45 @@ for(const state of ['Queued','Synced','Cancelled'])test('changed preview cannot 
     assert.notEqual(other.key,original.key)
     q.enqueue(changed.id,repo,other.branch,other.digest)
     assert.equal(q.list().length,2)
+  }finally{s.db.close()}
+})
+
+test('desktop upload approval is bound to the exact repository and branch',()=>{
+  const s=storage(':memory:')
+  try{
+    const q=outbox(s),a=draft(s)
+    const reviewed=preview(a,repo,branch)
+    const destinations=[['kamran-nizamani/other-practice',branch],[repo,'other-branch']]
+    const rejected=[]
+    for(const [r,b] of destinations){
+      assert.deepEqual(preview(a,r,b).files,reviewed.files)
+      try{q.enqueue(a.id,r,b,reviewed.digest);rejected.push(false)}
+      catch(e){rejected.push(/up-to-date preview/.test(e.message))}
+    }
+    assert.deepEqual(rejected,[true,true])
+    assert.equal(q.list().length,0)
+    // A newly reviewed destination remains eligible.
+    const revised=preview(a,repo,'other-branch')
+    q.enqueue(a.id,repo,revised.branch,revised.digest)
+    q.enqueue(a.id,repo,revised.branch,revised.digest)
+    assert.equal(q.list().length,1)
+  }finally{s.db.close()}
+})
+
+test('legacy desktop payload is retained only after fresh destination-bound approval',async()=>{
+  const s=storage(':memory:')
+  try{
+    const q=outbox(s),a=draft(s),current=preview(a,repo,branch)
+    const legacy={...current,digest:hash(JSON.stringify(current.files))}
+    q.enqueue(a.id,repo,branch,current.digest)
+    s.db.prepare('UPDATE payloads SET payload=? WHERE id=?').run(JSON.stringify(legacy),current.key)
+    assert.throws(()=>q.enqueue(a.id,repo,branch,legacy.digest),/up-to-date preview/)
+    q.enqueue(a.id,repo,branch,current.digest)
+    assert.equal(q.list().length,1)
+    assert.equal(s.db.prepare('SELECT payload FROM payloads WHERE id=?').get(current.key).payload,JSON.stringify(legacy))
+    const changed=s.verify(a.id,{verdict:'passed',cases:[]}),newView=preview(changed,repo,branch)
+    assert.throws(()=>q.enqueue(a.id,repo,branch,newView.digest),{status:409,message:/different approved files/})
+    await q.tick({sync:async p=>{assert.deepEqual(p,legacy);return 'fixture'}})
+    assert.equal(q.list()[0].state,'Synced')
   }finally{s.db.close()}
 })
