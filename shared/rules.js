@@ -20,6 +20,14 @@ function jsonValue(v,d=0){
   if(Array.isArray(v)) return v.length<=1000 && v.every(x=>jsonValue(x,d+1))
   return v===null || typeof v==='boolean' || Number.isSafeInteger(v) || (typeof v==='string'&&v.length<=2000)
 }
+// Strings entering the browser WASM boundary must be scalar-value text.
+// Legacy JSON can contain isolated UTF-16 surrogates even when JSON syntax is valid.
+export function caseStringsWellFormed(value,depth=0){
+  if(depth>5)return false
+  if(Array.isArray(value))return value.every(item=>caseStringsWellFormed(item,depth+1))
+  return typeof value!=='string'||value.isWellFormed()
+}
+export const caseUnicodeError='Problem examples contain invalid Unicode. Correct the input or expected strings before running.'
 export function normalize(p){
   requireThat(p && typeof p==='object','Provide a problem.')
   const title=text(p.title,100,'a title'),statement=text(p.statement,9000,'the problem statement')
@@ -32,6 +40,7 @@ export function normalize(p){
   requireThat(Array.isArray(p.cases)&&p.cases.length>0&&p.cases.length<=12,'Provide 1–12 example cases.')
   const cases=p.cases.map(c=>{
     requireThat(Array.isArray(c?.args)&&c.args.length===names.length-1&&jsonValue(c.args)&&jsonValue(c.expected)&&JSON.stringify(c).length<=4000,'Check the input count and expected JSON value.')
+    requireThat(caseStringsWellFormed(c.args)&&caseStringsWellFormed(c.expected),caseUnicodeError)
     return {args:c.args,expected:c.expected}
   })
   let url=''
