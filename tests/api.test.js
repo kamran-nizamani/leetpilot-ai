@@ -45,6 +45,31 @@ test('loopback server enforces origin, one-use code, session revocation, provena
   await post('unpair')
   assert.equal((await post('history')).status,401)
 })
+test('loopback save refuses malformed Unicode without rewriting valid code',async t=>{
+  const store=storage(':memory:')
+  const server=localServer(service(store,ollama('unavailable',async()=>{throw Error()}),sandbox()),{pairing:'unicode'})
+  server.listen(0,'127.0.0.1')
+  await once(server,'listening')
+  t.after(()=>{server.close();store.db.close()})
+  const origin='http://127.0.0.1:'+server.address().port
+  let key=''
+  const post=(path,data={})=>fetch(origin+'/v1/'+path,{
+    method:'POST',headers:{Origin:origin,Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify(data)})
+  key=(await (await post('pair',{code:'unicode'})).json()).key
+  const valid=code+'\n# سنڌي 🚀 �'
+  const a=await (await post('save',{problem,code:valid})).json()
+  assert.equal(a.code,valid)
+  const bad=[]
+  for(const surrogate of ['\uD800','\uDC00']){
+    const response=await post('save',{id:a.id,problem,code:valid.replace('�',surrogate)})
+    bad.push(response.status)
+  }
+  assert.deepEqual(bad,[400,400])
+  assert.equal((await (await post('open',{id:a.id})).json()).code,valid)
+  assert.equal((await (await post('history')).json()).stats.drafts,1)
+  assert.equal((await (await post('save',{problem,code:valid})).json()).id,a.id)
+})
+
 test('assessment and missing consent never reach a model',async()=>{
   const db=storage(':memory:')
   let calls=0

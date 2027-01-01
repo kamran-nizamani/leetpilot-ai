@@ -1,4 +1,4 @@
-import {Fault,requireThat} from './domain.js'
+import {Fault,requireThat,hash} from './domain.js'
 import {preview} from './github.js'
 
 export function outbox(store){
@@ -11,9 +11,21 @@ export function outbox(store){
     requireThat(record.confirmed&&p.digest===digest,'Confirm acceptance and review an up-to-date preview.')
     return transaction(()=>{
       const result=db.prepare("INSERT OR IGNORE INTO jobs(id,attempt,repo,branch,state) VALUES(?,?,?,?,'Queued')").run(p.key,id,repo,branch)
+      const serialized=JSON.stringify(p)
       if(result.changes){
-        db.prepare('INSERT INTO payloads VALUES(?,?)').run(p.key,JSON.stringify(p))
+        db.prepare('INSERT INTO payloads VALUES(?,?)').run(p.key,serialized)
         event('Queued',id)
+      }else{
+        // The directory and queue key intentionally identify the code, not
+        // mutable verification/provenance metadata. A new approval may not
+        // silently reuse a job containing a different immutable payload.
+        const existing=db.prepare('SELECT payload FROM payloads WHERE id=?').get(p.key)
+        // Old queued payloads stored a files-only digest. Only preserve
+        // their exact immutable contents after a fresh destination-bound
+        // approval; never accept the old digest as a new approval.
+        const legacy=JSON.stringify({...p,digest:hash(JSON.stringify(p.files))})
+        requireThat(existing?.payload===serialized||existing?.payload===legacy,
+          'An existing upload has different approved files. Review the original job or select a different branch.',409)
       }
       return list()
     })

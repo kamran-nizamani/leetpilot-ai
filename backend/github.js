@@ -1,4 +1,4 @@
-import {target,practiceFiles} from '../shared/rules.js'
+import {target,practiceFiles,approvalDescriptor} from '../shared/rules.js'
 export {target} from '../shared/rules.js'
 import {hash,requireThat,Fault} from './domain.js'
 export {github} from '../shared/github.js'
@@ -17,5 +17,5 @@ export function preview(a,repo,branch){
   target(repo,branch)
   const {category,dir,files}=practiceFiles(a)
   const key=hash(JSON.stringify([repo,branch,a.problem.id,a.code_hash,category]))
-  return {repo,branch,category,key,dir,files,digest:hash(JSON.stringify(files))}
+  return {repo,branch,category,key,dir,files,digest:hash(approvalDescriptor({repo,branch,files}))}
 }

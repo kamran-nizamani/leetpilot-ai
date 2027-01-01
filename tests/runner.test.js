@@ -55,3 +55,14 @@ test('cancellation does not start additional containers',async()=>{
   assert.equal((await runner.verify({problem:catalog[0]},control.signal)).verdict,'uncertain')
   assert.equal(count,1)
 })
+
+test('saved cases with malformed Unicode cannot reach the desktop guest',async()=>{
+  const bad={id:'custom-fixture',signature:'identity(x)',cases:[{args:['\ud800'],expected:'\ufffd'}]}
+  let calls=0
+  const runner=fixture(()=>{calls++;return JSON.stringify('\ufffd')})
+  const report=await runner.verify({problem:bad,code:'def identity(x): return x'},signal)
+  assert.equal(report.verdict,'not_run')
+  assert.match(report.reason,/invalid Unicode/i)
+  assert.deepEqual(report.cases,[])
+  assert.equal(calls,0)
+})

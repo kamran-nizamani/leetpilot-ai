@@ -4,6 +4,7 @@ import {randomUUID} from 'node:crypto'
 import {isDeepStrictEqual} from 'node:util'
 import {plan} from '../extension/catalog.js'
 import {Fault} from './domain.js'
+import {caseStringsWellFormed,caseUnicodeError} from '../shared/rules.js'
 const harness=readFileSync(new URL('../runner/judge.py',import.meta.url),'utf8')
 
 export function invocation(image,name){
@@ -57,6 +58,8 @@ export function sandbox(image='',command=docker,os=process.platform){
   async function verify(attempt,signal){
     if(!await ready())return {verdict:'not_run',reason:'Isolated Python runner is unavailable.',cases:[]}
     const cases=[],suite=plan(attempt.problem)
+    if(suite.some(test=>!caseStringsWellFormed(test.args)||!caseStringsWellFormed(test.expected)))
+      return {verdict:'not_run',reason:caseUnicodeError,cases:[]}
     for(const c of suite){
       if(signal.aborted||disabled)break
       const result=await one(attempt,c,signal)

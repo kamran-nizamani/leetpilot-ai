@@ -20,6 +20,14 @@ function jsonValue(v,d=0){
   if(Array.isArray(v)) return v.length<=1000 && v.every(x=>jsonValue(x,d+1))
   return v===null || typeof v==='boolean' || Number.isSafeInteger(v) || (typeof v==='string'&&v.length<=2000)
 }
+// Strings entering the browser WASM boundary must be scalar-value text.
+// Legacy JSON can contain isolated UTF-16 surrogates even when JSON syntax is valid.
+export function caseStringsWellFormed(value,depth=0){
+  if(depth>5)return false
+  if(Array.isArray(value))return value.every(item=>caseStringsWellFormed(item,depth+1))
+  return typeof value!=='string'||value.isWellFormed()
+}
+export const caseUnicodeError='Problem examples contain invalid Unicode. Correct the input or expected strings before running.'
 export function normalize(p){
   requireThat(p && typeof p==='object','Provide a problem.')
   const title=text(p.title,100,'a title'),statement=text(p.statement,9000,'the problem statement')
@@ -27,10 +35,12 @@ export function normalize(p){
   const match=/^([A-Za-z_]\w*)\(([a-zA-Z_]\w*(?:,\s*[a-zA-Z_]\w*)*)?\)$/.exec(signature)
   requireThat(match,'Use a signature like climb(nums, k).')
   const names=[match[1],...match[2]?.split(/,\s*/)??[]]
+  requireThat(!names.includes('__debug__'),'Python reserves __debug__; choose another function or parameter name.')
   requireThat(new Set(names.slice(1)).size===names.length-1 && !names.some(x=>/^(def|and|as|assert|async|await|break|class|continue|del|elif|else|except|False|finally|for|from|global|if|import|in|is|lambda|None|nonlocal|not|or|pass|raise|return|True|try|while|with|yield)$/.test(x)),'Use valid, distinct Python parameters.')
   requireThat(Array.isArray(p.cases)&&p.cases.length>0&&p.cases.length<=12,'Provide 1–12 example cases.')
   const cases=p.cases.map(c=>{
     requireThat(Array.isArray(c?.args)&&c.args.length===names.length-1&&jsonValue(c.args)&&jsonValue(c.expected)&&JSON.stringify(c).length<=4000,'Check the input count and expected JSON value.')
+    requireThat(caseStringsWellFormed(c.args)&&caseStringsWellFormed(c.expected),caseUnicodeError)
     return {args:c.args,expected:c.expected}
   })
   let url=''
@@ -51,6 +61,7 @@ export function normalize(p){
 }
 export function codeText(code){
   text(code,16000,'Python code')
+  requireThat(code.isWellFormed(),'Python code contains invalid Unicode. Correct the text before saving.')
   requireThat(!/(?:github_pat_|gh[pours]_|sk-proj-|-----BEGIN [A-Z ]*PRIVATE KEY-----)/.test(code),'Remove credentials before saving.')
   return code
 }
@@ -72,4 +83,10 @@ export function practiceFiles(a){
     'Local tests — '+meta.verification,'','[Solution](./solution.py)',''].join('\n')
   const files={[dir+'/solution.py']:a.code,[dir+'/metadata.json']:JSON.stringify(meta,null,2)+'\n',[dir+'/README.md']:summary}
   return {category,dir,files}
+}
+
+// The user reviews a destination as well as file contents. Keep the binding
+// identical for the desktop digest and the hosted tab's serialized approval.
+export function approvalDescriptor({repo,branch,files}){
+  return JSON.stringify([repo,branch,files])
 }
