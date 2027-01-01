@@ -33,3 +33,20 @@ test('custom Python signatures reject assignment to __debug__ but permit soft ke
   assert.equal(validate({...base,signature:'match(case)'}).signature,'match(case)')
   assert.equal(validate({...base,signature:'f(__debug___)'}).signature,'f(__debug___)')
 })
+
+test('custom example strings reject isolated UTF-16 surrogates without replacing legitimate Unicode', async t=>{
+  const base={title:'Unicode identity',statement:'Return the input.',constraints:'Text values or nested lists.',signature:'identity(x)'}
+  for(const c of [
+    {args:['\ud800'],expected:'\ufffd'},
+    {args:['\udc00'],expected:'\ufffd'},
+    {args:[['\ud800']],expected:['\ufffd']},
+    {args:['\ufffd'],expected:'\ud800'},
+    {args:['Unicode'],expected:['\udfff']},
+  ]){
+    await t.test(JSON.stringify(c),()=>assert.throws(()=>validate({...base,cases:[c]}),/invalid Unicode/i))
+  }
+  for(const value of ['\ufffd','😀','سندھی',['😀','سندھی'],null,1]){
+    const cases=[{args:[value],expected:value}]
+    assert.deepEqual(validate({...base,cases}).cases,cases)
+  }
+})
