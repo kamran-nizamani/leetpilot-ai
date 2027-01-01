@@ -317,6 +317,53 @@ async function main(){
       return reports
     })
     for(const row of resultChecks)assert.equal(row.actual,row.expected,row.expression)
+    // Monty converts isolated surrogate inputs and Python surrogate escapes
+    // to U+FFFD. Neither may earn credit for changed test values.
+    const unicodeChecks=await page.evaluate(async()=>{
+      const {check}=await import('/runtime/python.js')
+      const fixtures=[
+        {code:'def probe(x): return x',args:['\ud800'],expected:'\ufffd',verdict:'error'},
+        {code:'def probe(x): return x',args:['\udc00'],expected:'\ufffd',verdict:'error'},
+        {code:'def probe(x): return x',args:[['\ud800']],expected:['\ufffd'],verdict:'error'},
+        {code:'def probe(x): return x',args:['\ufffd'],expected:'\ud800',verdict:'error'},
+        {code:'def probe(x): return x',args:['text'],expected:['\udfff'],verdict:'error'},
+        {code:String.raw`def probe(): return "\ud800"`,args:[],expected:'\ufffd',verdict:'error'},
+        {code:String.raw`def probe(): return "\udc00"`,args:[],expected:'\ufffd',verdict:'error'},
+        {code:String.raw`def probe(): return ["\U0000DFFF"]`,args:[],expected:['\ufffd'],verdict:'error'},
+        {code:'def probe(x): return x',args:['\ufffd'],expected:'\ufffd',verdict:'passed'},
+        {code:'def probe(x): return x',args:[['😀','سندھی']],expected:['😀','سندھی'],verdict:'passed'},
+        {code:String.raw`def probe(): return "\U0001F600"`,args:[],expected:'😀',verdict:'passed'},
+      ]
+      const rows=[]
+      for(const f of fixtures){
+        const report=await check(f.code,'probe',[{args:f.args,expected:f.expected}],new AbortController().signal)
+        rows.push({expected:f.verdict,actual:report.verdict,reason:report.reason,cases:report.cases})
+      }
+      return rows
+    })
+    for(const row of unicodeChecks){
+      assert.equal(row.actual,row.expected,JSON.stringify(row))
+      if(row.expected==='error'){
+        assert.match(row.reason,/Unicode/i)
+        assert.deepEqual(row.cases,[])
+      }
+    }
+    // Reject malformed examples from the real custom-form path, while
+    // permitting ordinary replacement characters and supplementary text.
+    await nav('practice')
+    await click('#custom')
+    const unicodeFields={title:'Unicode identity',statement:'Return the input.',constraints:'Text',signature:'identity(x)',
+      cases:String.raw`[{"args":["\ud800"],"expected":"\ufffd"}]`}
+    for(const [name,value] of Object.entries(unicodeFields))await page.locator('form [name='+name+']').fill(value)
+    await click('form .primary')
+    await page.locator('form .error').filter({hasText:/invalid Unicode/i}).waitFor()
+    await page.locator('form [name=cases]').fill(JSON.stringify([{args:['😀'],expected:'😀'},{args:['�'],expected:'�'}]))
+    await click('form .primary')
+    await page.getByText('Unicode identity',{exact:true}).waitFor()
+    await page.locator('#code').fill('def identity(x): return x')
+    await click('#verify')
+    await result.filter({hasText:/^passed/}).waitFor()
+    assert.match(await result.textContent(),/passed · 2 of 2/)
     // The judge must not share a fixed helper variable name with submissions.
     const argumentChecks=await page.evaluate(async()=>{
       const {check}=await import('/runtime/python.js')
