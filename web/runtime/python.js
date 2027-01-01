@@ -1,7 +1,19 @@
 import {Monty} from '@pydantic/monty/wasm'
 import workerUrl from '@pydantic/monty/wasm/worker?worker&url'
+import {caseStringsWellFormed,caseUnicodeError} from '../../shared/rules.js'
 
 export async function check(code,name,tests,signal){
+  signal.throwIfAborted()
+  // Older saved examples can bypass the current custom form validator.
+  // Monty converts isolated UTF-16 surrogates in values to U+FFFD.
+  const reject=reason=>({verdict:'error',reason,cases:[],passed:0,total:tests.length})
+  if(tests.some(test=>!caseStringsWellFormed(test.args)||!caseStringsWellFormed(test.expected)))return reject(caseUnicodeError)
+  // Monty 1.7 also replaces Python surrogate escape literals during parsing.
+  // Conservatively decline this spelling (even in comments/raw strings)
+  // rather than comparing a silently changed result.
+  if(!code.isWellFormed()||/\\(?:u[dD][89a-fA-F][0-9a-fA-F]{2}|U0000[dD][89a-fA-F][0-9a-fA-F]{2})/.test(code))
+    return reject('Browser Python cannot faithfully represent this Unicode source. Correct the text or use a compatible desktop runner.')
+
   // Monty binds input names as globals before running the snippet. A fixed
   // helper could be overwritten by ordinary submitted code (or be the
   // function being tested), changing the arguments used for the verdict.
@@ -25,7 +37,7 @@ export async function check(code,name,tests,signal){
         // JSON.stringify converts NaN, Infinity and undefined array entries to null.
         // None is a valid expected result, so reject lossy conversions first.
         const json=JSON.stringify(value,(_key,item)=>{
-          if(item===null||typeof item==='boolean'||typeof item==='string'||
+          if(item===null||typeof item==='boolean'||(typeof item==='string'&&item.isWellFormed())||
             (typeof item==='number'&&Number.isFinite(item))||Array.isArray(item))return item
           throw Error('Unsupported or oversized result')
         })
